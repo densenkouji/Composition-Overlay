@@ -1,0 +1,39 @@
+[
+  {
+    "identifier": "control-panel-remote",
+    "description": "Allows the axum-served Control Panel window to use app window-management commands.",
+    "local": false,
+    "remote": {
+      "urls": ["http://127.0.0.1:*"]
+    },
+    "windows": ["control"],
+    "permissions": [
+      "core:event:allow-listen",
+      "allow-set-overlay-click-through",
+      "allow-set-overlay-mode",
+      "allow-set-overlay-visible",
+      "allow-show-control-panel",
+      "allow-register-hotkeys",
+      "allow-list-monitors",
+      "allow-fit-overlay-to-monitor",
+      "allow-apply-overlay-bounds",
+      "allow-notify-overlay-refresh"
+    ]
+  },
+  {
+    "identifier": "overlay-remote",
+    "description": "Allows the axum-served Overlay window to subscribe to refresh events and move itself while interactive.",
+    "local": false,
+    "remote": {
+      "urls": ["http://127.0.0.1:*"]
+    },
+    "windows": ["overlay"],
+    "permissions": [
+      "core:event:allow-listen",
+      "allow-move-overlay-window",
+      "allow-set-overlay-mode",
+      "allow-sample-screen-color",
+      "allow-sample-screen-region"
+    ]
+  }
+]

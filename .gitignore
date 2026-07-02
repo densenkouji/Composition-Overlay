@@ -1,0 +1,20 @@
+/gen
+/tasks
+/server-*.log
+/target
+.agents
+.claude
+.codex
+.vscode
+/docs/distribution
+/docs/blog
+tauri.microsoftstore.conf.json
+/docs
+/output
+
+# Logs
+*.log
+debug.log
+
+AGENTS.md
+CLAUDE.md

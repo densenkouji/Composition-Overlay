@@ -1,0 +1,1114 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Composition Overlay — Overlay</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      body.interactive {
+        pointer-events: auto;
+        cursor: move;
+        user-select: none;
+      }
+      body.tool-mode {
+        pointer-events: auto;
+        cursor: crosshair;
+        user-select: none;
+      }
+      body.eyedropper-active #guide {
+        visibility: hidden;
+      }
+      #guide {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        pointer-events: none;
+      }
+      #dragSurface {
+        position: fixed;
+        inset: 12px;
+        z-index: 5;
+        pointer-events: none;
+      }
+      body.interactive #dragSurface {
+        pointer-events: auto;
+      }
+      #boundsHud {
+        position: fixed;
+        left: 10px;
+        top: 10px;
+        z-index: 10;
+        padding: 6px 8px;
+        border: 1px solid rgba(88, 166, 255, 0.9);
+        border-radius: 6px;
+        background: rgba(15, 20, 25, 0.78);
+        color: #f0f6fc;
+        font: 12px/1.45 "Segoe UI", "Yu Gothic UI", sans-serif;
+        letter-spacing: 0;
+        pointer-events: none;
+        opacity: 0;
+        transform: translateY(-4px);
+        transition: opacity 120ms ease, transform 120ms ease;
+        white-space: nowrap;
+      }
+      #boundsHud.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      #colorLoupe {
+        position: fixed;
+        z-index: 20;
+        display: none;
+        padding: 7px;
+        border: 1px solid rgba(88, 166, 255, 0.9);
+        border-radius: 6px;
+        background: rgba(15, 20, 25, 0.86);
+        color: #f0f6fc;
+        font: 12px/1.35 "Segoe UI", "Yu Gothic UI", sans-serif;
+        letter-spacing: 0;
+        pointer-events: none;
+        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.32);
+      }
+      #colorLoupe.visible {
+        display: block;
+      }
+      #colorLoupe canvas {
+        display: block;
+        image-rendering: pixelated;
+        margin-bottom: 6px;
+      }
+      #colorLoupeText {
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <svg id="guide" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"></svg>
+    <div id="dragSurface" aria-hidden="true"></div>
+    <div id="boundsHud" aria-hidden="true"></div>
+    <div id="colorLoupe" aria-hidden="true">
+      <canvas id="colorLoupeCanvas"></canvas>
+      <div id="colorLoupeText"></div>
+    </div>
+    <script>
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const svg = document.getElementById("guide");
+      const boundsHud = document.getElementById("boundsHud");
+      const colorLoupe = document.getElementById("colorLoupe");
+      const colorLoupeCanvas = document.getElementById("colorLoupeCanvas");
+      const colorLoupeText = document.getElementById("colorLoupeText");
+      window.addEventListener("contextmenu", (event) => event.preventDefault());
+      let lastSignature = "";
+      let currentOverlay = null;
+      let dragState = null;
+      let measureDraft = null;
+      let loupeBusy = false;
+      let loupeQueued = false;
+      let loupeLastEvent = null;
+      let loupeLastRegion = null;
+      let hudTimer = null;
+      let moveFrame = null;
+      let pendingDragBounds = null;
+      const templateCache = new Map();
+      const RESIZE_EDGE_PX = 12;
+      const DEFAULT_TEMPLATE_OPACITY = 0.3;
+      const DEFAULT_LINE_COLOR = "#3BA7FF";
+
+      async function invoke(cmd, args) {
+        const t = window.__TAURI__;
+        if (t && t.core && typeof t.core.invoke === "function") {
+          return await t.core.invoke(cmd, args);
+        }
+        return null;
+      }
+
+      function strokeColor(baseColor, style) {
+        return baseColor;
+      }
+      function strokeWidth(baseWidth, style) {
+        if (style === "secondary") return baseWidth * 0.6;
+        if (style === "accent") return baseWidth * 1.2;
+        return baseWidth;
+      }
+
+      function shouldDrawBoundsFrame(overlay) {
+        const sizing = (overlay && overlay.sizing) || { mode: "monitor" };
+        return Boolean(
+          overlay &&
+          overlay.visible !== false &&
+          sizing.mode !== "monitor" &&
+          overlay.boundsFrameVisible !== false
+        );
+      }
+
+      function appendBoundsFrame(w, h) {
+        const rect = document.createElementNS(SVG_NS, "rect");
+        rect.setAttribute("x", 1);
+        rect.setAttribute("y", 1);
+        rect.setAttribute("width", Math.max(0, w - 2));
+        rect.setAttribute("height", Math.max(0, h - 2));
+        rect.setAttribute("stroke", "#58a6ff");
+        rect.setAttribute("stroke-width", 2);
+        rect.setAttribute("stroke-dasharray", "8 6");
+        rect.setAttribute("fill", "none");
+        rect.setAttribute("opacity", 0.9);
+        rect.setAttribute("vector-effect", "non-scaling-stroke");
+        svg.appendChild(rect);
+      }
+
+      function fallbackBounds() {
+        const b = (currentOverlay && currentOverlay.bounds) || {};
+        return {
+          x: Number.isFinite(Number(b.x)) ? Number(b.x) : 0,
+          y: Number.isFinite(Number(b.y)) ? Number(b.y) : 0,
+          width: window.innerWidth,
+          height: window.innerHeight,
+        };
+      }
+
+      function formatBounds(bounds) {
+        const b = bounds || fallbackBounds();
+        const x = Math.round(b.x || 0);
+        const y = Math.round(b.y || 0);
+        const width = Math.round(b.width || window.innerWidth);
+        const height = Math.round(b.height || window.innerHeight);
+        return "X " + x + " / Y " + y + " / W " + width + " / H " + height;
+      }
+
+      function showBoundsHud(bounds) {
+        boundsHud.textContent = formatBounds(bounds);
+        boundsHud.classList.add("visible");
+        clearTimeout(hudTimer);
+        hudTimer = setTimeout(() => boundsHud.classList.remove("visible"), 900);
+      }
+
+      async function moveOverlay(bounds) {
+        pendingDragBounds = bounds;
+        showBoundsHud(bounds);
+        if (moveFrame) return;
+        moveFrame = requestAnimationFrame(async () => {
+          moveFrame = null;
+          const next = pendingDragBounds;
+          pendingDragBounds = null;
+          try {
+            const actual = await invoke("move_overlay_window", { x: next.x, y: next.y });
+            if (actual) {
+              if (currentOverlay) currentOverlay.bounds = actual;
+              showBoundsHud(actual);
+            }
+          } catch (_) {
+            // ブラウザ確認時や未対応環境では HUD のみ更新する
+          }
+        });
+      }
+
+      function applyInteractionMode(overlay) {
+        const mode = overlay && overlay.mode
+          ? overlay.mode
+          : (overlay && overlay.clickThrough === false ? "edit" : "view");
+        document.body.classList.toggle(
+          "interactive",
+          Boolean(overlay && overlay.visible !== false && overlay.clickThrough === false && mode === "edit")
+        );
+        document.body.classList.toggle(
+          "tool-mode",
+          Boolean(overlay && overlay.visible !== false && overlay.clickThrough === false && mode === "tool")
+        );
+        document.body.classList.toggle(
+          "eyedropper-active",
+          Boolean(
+            overlay &&
+            overlay.visible !== false &&
+            overlay.mode === "tool" &&
+            overlay.toolState &&
+            overlay.toolState.activeTool === "eyedropper"
+          )
+        );
+      }
+
+      function ensureToolState(overlay) {
+        if (!overlay) return null;
+        overlay.toolState = overlay.toolState || {};
+        overlay.toolState.measure = overlay.toolState.measure || { mode: "line", measurements: [] };
+        overlay.toolState.measure.mode = overlay.toolState.measure.mode === "rect" ? "rect" : "line";
+        overlay.toolState.measure.keepMeasurements = Boolean(overlay.toolState.measure.keepMeasurements);
+        overlay.toolState.measure.snap = overlay.toolState.measure.snap !== false;
+        overlay.toolState.measure.showAngle = overlay.toolState.measure.showAngle !== false;
+        overlay.toolState.measure.showAspectRatio = overlay.toolState.measure.showAspectRatio !== false;
+        overlay.toolState.measure.measurements = overlay.toolState.measure.measurements || [];
+        overlay.toolState.eyedropper = overlay.toolState.eyedropper || { currentColor: null, history: [] };
+        overlay.toolState.eyedropper.history = overlay.toolState.eyedropper.history || [];
+        overlay.toolState.eyedropper.lastError = overlay.toolState.eyedropper.lastError || null;
+        if (!["hex", "rgb", "hsl", "hsv", "oklch"].includes(overlay.toolState.eyedropper.displayFormat)) {
+          overlay.toolState.eyedropper.displayFormat = "hex";
+        }
+        overlay.toolState.eyedropper.autoCopy = Boolean(overlay.toolState.eyedropper.autoCopy);
+        const loupeSize = Number(overlay.toolState.eyedropper.loupeSize);
+        overlay.toolState.eyedropper.loupeSize = [5, 7, 11, 15].includes(loupeSize) ? loupeSize : 7;
+        const zoom = Number(overlay.toolState.eyedropper.loupeZoom);
+        overlay.toolState.eyedropper.loupeZoom = [5, 8, 12, 16].includes(zoom) ? zoom : 8;
+        return overlay.toolState;
+      }
+
+      function isMeasureToolActive(overlay) {
+        const toolState = ensureToolState(overlay);
+        return Boolean(
+          overlay &&
+          overlay.visible !== false &&
+          overlay.mode === "tool" &&
+          overlay.clickThrough === false &&
+          toolState &&
+          toolState.activeTool === "measure"
+        );
+      }
+
+      function isEyedropperToolActive(overlay) {
+        const toolState = ensureToolState(overlay);
+        return Boolean(
+          overlay &&
+          overlay.visible !== false &&
+          overlay.mode === "tool" &&
+          overlay.clickThrough === false &&
+          toolState &&
+          toolState.activeTool === "eyedropper"
+        );
+      }
+
+      async function patchOverlayState(overlay) {
+        if (!overlay) return null;
+        const res = await fetch("/state", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ overlays: [overlay] }),
+        });
+        if (!res.ok) throw new Error(res.status);
+        const state = await res.json();
+        currentOverlay = activeOverlay(state);
+        applyInteractionMode(currentOverlay);
+        lastSignature = "";
+        await render(currentOverlay);
+        return currentOverlay;
+      }
+
+      function isResizeEdge(event) {
+        return (
+          event.clientX <= RESIZE_EDGE_PX ||
+          event.clientY <= RESIZE_EDGE_PX ||
+          window.innerWidth - event.clientX <= RESIZE_EDGE_PX ||
+          window.innerHeight - event.clientY <= RESIZE_EDGE_PX
+        );
+      }
+
+      // テンプレ取得 URL に layer.params とビューポート (vw, vh) を付与する。
+      function buildTemplateUrl(layer) {
+        const params = new URLSearchParams();
+        const p = layer.params || {};
+        for (const k of Object.keys(p)) params.set(k, p[k]);
+        params.set("vw", Math.round(window.innerWidth));
+        params.set("vh", Math.round(window.innerHeight));
+        const qs = params.toString();
+        return "/templates/" + encodeURIComponent(layer.templateId) + (qs ? "?" + qs : "");
+      }
+
+      async function fetchTemplate(layer) {
+        const url = buildTemplateUrl(layer);
+        if (templateCache.has(url)) return templateCache.get(url);
+        try {
+          const res = await fetch(url);
+          if (!res.ok) return [];
+          const primitives = (await res.json()).primitives || [];
+          templateCache.set(url, primitives);
+          return primitives;
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function serverHandlesLayout(layer) {
+        return (
+          layer &&
+          (layer.templateId === "golden-spiral" || String(layer.templateId || "").startsWith("frame-"))
+        );
+      }
+
+      function baseAspectForLayer(layer) {
+        const id = layer.templateId || "";
+        const params = layer.params || {};
+        if (id === "sns-safe-area") {
+          if (params.profile === "reels" || params.profile === "tiktok") return 9 / 16;
+          if (params.profile === "youtube-thumbnail") return 16 / 9;
+          return 1;
+        }
+        if (id === "manga-guide") return 1 / 1.414;
+        if (id === "circle-composition" || id === "concentric-circles") return 1;
+        if (id === "ellipse-composition") return 16 / 10;
+        if (id === "ui-grid" || id === "twelve-columns") return 16 / 9;
+        return 16 / 9;
+      }
+
+      function orientedAspect(layer) {
+        const params = layer.params || {};
+        const orientation = params.orientation || "landscape";
+        let aspect = baseAspectForLayer(layer);
+        if (orientation === "portrait" && aspect > 1) aspect = 1 / aspect;
+        if (orientation === "landscape" && aspect < 1) aspect = 1 / aspect;
+        return aspect;
+      }
+
+      function placementRect(layer, w, h) {
+        const params = layer.params || {};
+        if (params.aspectMode !== "preserve") {
+          return { x: 0, y: 0, width: 1, height: 1 };
+        }
+        const target = orientedAspect(layer);
+        const viewport = w / h;
+        const rect = viewport >= target
+          ? { width: target / viewport, height: 1 }
+          : { width: 1, height: viewport / target };
+        switch (params.placement || "center") {
+          case "top-left":
+            rect.x = 0; rect.y = 0; break;
+          case "top-right":
+            rect.x = 1 - rect.width; rect.y = 0; break;
+          case "bottom-left":
+            rect.x = 0; rect.y = 1 - rect.height; break;
+          case "bottom-right":
+            rect.x = 1 - rect.width; rect.y = 1 - rect.height; break;
+          default:
+            rect.x = (1 - rect.width) / 2;
+            rect.y = (1 - rect.height) / 2;
+        }
+        return rect;
+      }
+
+      function transformPoint(pt, rect, flipX, flipY) {
+        const x = flipX ? 1 - pt[0] : pt[0];
+        const y = flipY ? 1 - pt[1] : pt[1];
+        return [rect.x + rect.width * x, rect.y + rect.height * y];
+      }
+
+      function transformPrimitive(p, rect, flipX, flipY) {
+        switch (p.type) {
+          case "line":
+            return { ...p, from: transformPoint(p.from, rect, flipX, flipY), to: transformPoint(p.to, rect, flipX, flipY) };
+          case "rect": {
+            const a = transformPoint([p.x, p.y], rect, flipX, flipY);
+            const b = transformPoint([p.x + p.width, p.y + p.height], rect, flipX, flipY);
+            const x = Math.min(a[0], b[0]);
+            const y = Math.min(a[1], b[1]);
+            return { ...p, x, y, width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]) };
+          }
+          case "circle":
+            return { ...p, center: transformPoint(p.center, rect, flipX, flipY), radius: p.radius * Math.min(rect.width, rect.height) };
+          case "ellipse":
+            return { ...p, center: transformPoint(p.center, rect, flipX, flipY), rx: p.rx * rect.width, ry: p.ry * rect.height };
+          case "polyline":
+            return { ...p, points: p.points.map((pt) => transformPoint(pt, rect, flipX, flipY)) };
+          case "pointMarker":
+            return { ...p, at: transformPoint(p.at, rect, flipX, flipY) };
+          default:
+            return p;
+        }
+      }
+
+      function applyLayerLayout(primitives, layer, w, h) {
+        if (!layer || serverHandlesLayout(layer)) return primitives;
+        const params = layer.params || {};
+        const direction = params.direction || "top-left";
+        const flipX = direction.endsWith("right");
+        const flipY = direction.startsWith("bottom");
+        const hasLayout =
+          params.aspectMode === "preserve" ||
+          (params.placement && params.placement !== "center") ||
+          (params.orientation && params.orientation !== "landscape") ||
+          flipX ||
+          flipY;
+        if (!hasLayout) return primitives;
+        const rect = placementRect(layer, w, h);
+        return primitives.map((p) => transformPrimitive(p, rect, flipX, flipY));
+      }
+
+      function elementFor(p, w, h) {
+        const X = (n) => n * w;
+        const Y = (n) => n * h;
+        switch (p.type) {
+          case "line": {
+            const el = document.createElementNS(SVG_NS, "line");
+            el.setAttribute("x1", X(p.from[0]));
+            el.setAttribute("y1", Y(p.from[1]));
+            el.setAttribute("x2", X(p.to[0]));
+            el.setAttribute("y2", Y(p.to[1]));
+            return el;
+          }
+          case "rect": {
+            const el = document.createElementNS(SVG_NS, "rect");
+            el.setAttribute("x", X(p.x));
+            el.setAttribute("y", Y(p.y));
+            el.setAttribute("width", X(p.width));
+            el.setAttribute("height", Y(p.height));
+            return el;
+          }
+          case "circle": {
+            const el = document.createElementNS(SVG_NS, "circle");
+            el.setAttribute("cx", X(p.center[0]));
+            el.setAttribute("cy", Y(p.center[1]));
+            el.setAttribute("r", p.radius * Math.min(w, h));
+            return el;
+          }
+          case "ellipse": {
+            const el = document.createElementNS(SVG_NS, "ellipse");
+            el.setAttribute("cx", X(p.center[0]));
+            el.setAttribute("cy", Y(p.center[1]));
+            el.setAttribute("rx", X(p.rx));
+            el.setAttribute("ry", Y(p.ry));
+            return el;
+          }
+          case "polyline": {
+            const el = document.createElementNS(SVG_NS, "polyline");
+            el.setAttribute("points", p.points.map((pt) => X(pt[0]) + "," + Y(pt[1])).join(" "));
+            return el;
+          }
+          case "pointMarker": {
+            const el = document.createElementNS(SVG_NS, "circle");
+            el.setAttribute("cx", X(p.at[0]));
+            el.setAttribute("cy", Y(p.at[1]));
+            el.setAttribute("r", 4);
+            return el;
+          }
+          default:
+            return null;
+        }
+      }
+
+      function imageContentUrl(overlay, layer) {
+        return "/overlays/" + encodeURIComponent(overlay.id) +
+          "/image-layers/" + encodeURIComponent(layer.id) +
+          "/content";
+      }
+
+      function appendImageLayer(overlay, layer) {
+        if (!layer || layer.visible === false) return;
+        const b = layer.bounds || { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+        const t = layer.transform || {};
+        const image = document.createElementNS(SVG_NS, "image");
+        image.setAttribute("href", imageContentUrl(overlay, layer));
+        image.setAttribute("x", b.x || 0);
+        image.setAttribute("y", b.y || 0);
+        image.setAttribute("width", Math.max(1, b.width || 1));
+        image.setAttribute("height", Math.max(1, b.height || 1));
+        image.setAttribute("opacity", layer.opacity == null ? 0.5 : layer.opacity);
+        image.setAttribute("preserveAspectRatio", "none");
+        const cx = (b.x || 0) + Math.max(1, b.width || 1) / 2;
+        const cy = (b.y || 0) + Math.max(1, b.height || 1) / 2;
+        const transforms = [];
+        if (t.rotation) transforms.push("rotate(" + t.rotation + " " + cx + " " + cy + ")");
+        if (t.flipX || t.flipY) {
+          transforms.push(
+            "translate(" + cx + " " + cy + ") scale(" +
+            (t.flipX ? -1 : 1) + " " + (t.flipY ? -1 : 1) +
+            ") translate(" + (-cx) + " " + (-cy) + ")"
+          );
+        }
+        if (transforms.length) image.setAttribute("transform", transforms.join(" "));
+        svg.appendChild(image);
+      }
+
+      function rounded(value) {
+        return Math.round((Number(value) || 0) * 10) / 10;
+      }
+
+      function colorText(color, format) {
+        if (!color) return "";
+        if (format === "hex") return color.hex || "";
+        if (format === "rgb") {
+          const c = color.rgb || {};
+          return "rgb(" + c.r + ", " + c.g + ", " + c.b + ")";
+        }
+        if (format === "hsl") {
+          const c = color.hsl || {};
+          return "hsl(" + c.h + ", " + c.s + "%, " + c.l + "%)";
+        }
+        if (format === "hsv") {
+          const c = color.hsv || {};
+          return "hsv(" + c.h + ", " + c.s + "%, " + c.v + "%)";
+        }
+        if (format === "oklch") {
+          const c = color.oklch || {};
+          if (c.l == null || c.c == null || c.h == null) return "";
+          return "oklch(" + c.l + "% " + c.c + " " + c.h + ")";
+        }
+        return "";
+      }
+
+      function measurementRect(measurement) {
+        const x1 = Number(measurement.start && measurement.start.x) || 0;
+        const y1 = Number(measurement.start && measurement.start.y) || 0;
+        const x2 = Number(measurement.end && measurement.end.x) || 0;
+        const y2 = Number(measurement.end && measurement.end.y) || 0;
+        return {
+          x: Math.min(x1, x2),
+          y: Math.min(y1, y2),
+          width: Math.abs(x2 - x1),
+          height: Math.abs(y2 - y1),
+        };
+      }
+
+      function ratioLabel(width, height) {
+        width = Math.round(Math.abs(width));
+        height = Math.round(Math.abs(height));
+        if (!width || !height) return "-";
+        let a = width;
+        let b = height;
+        while (b) {
+          const next = a % b;
+          a = b;
+          b = next;
+        }
+        return Math.round(width / a) + ":" + Math.round(height / a);
+      }
+
+      function measureLabel(measurement, measure) {
+        if (measurement.type === "rect") {
+          const width = measurement.width != null ? measurement.width : measurementRect(measurement).width;
+          const height = measurement.height != null ? measurement.height : measurementRect(measurement).height;
+          let text = "W " + rounded(width) + " / H " + rounded(height);
+          if (measure.showAspectRatio !== false) text += " / " + ratioLabel(width, height);
+          const center = measurement.center;
+          if (center) text += " / C " + rounded(center.x) + "," + rounded(center.y);
+          return text;
+        }
+        let text =
+          "D " + rounded(measurement.distance) +
+          " / dx " + rounded(measurement.delta && measurement.delta.x) +
+          " / dy " + rounded(measurement.delta && measurement.delta.y);
+        if (measure.showAngle !== false) text += " / " + rounded(measurement.angle) + " deg";
+        return text;
+      }
+
+      function appendMeasureText(group, x, y, label) {
+        const text = document.createElementNS(SVG_NS, "text");
+        text.setAttribute("x", Math.max(8, Math.min(window.innerWidth - 8, x)));
+        text.setAttribute("y", Math.max(18, Math.min(window.innerHeight - 8, y)));
+        text.setAttribute("fill", "#f0f6fc");
+        text.setAttribute("stroke", "#0f1419");
+        text.setAttribute("stroke-width", 4);
+        text.setAttribute("paint-order", "stroke");
+        text.setAttribute("font-family", "\"Segoe UI\", \"Yu Gothic UI\", sans-serif");
+        text.setAttribute("font-size", 12);
+        text.setAttribute("letter-spacing", 0);
+        text.textContent = label;
+        group.appendChild(text);
+      }
+
+      function appendMeasurementShape(group, measurement, measure, isDraft) {
+        if (!measurement || !measurement.start || !measurement.end) return;
+        const color = isDraft ? "#ffa657" : "#58a6ff";
+        if (measurement.type === "rect") {
+          const r = measurementRect(measurement);
+          const rect = document.createElementNS(SVG_NS, "rect");
+          rect.setAttribute("x", r.x);
+          rect.setAttribute("y", r.y);
+          rect.setAttribute("width", Math.max(0, r.width));
+          rect.setAttribute("height", Math.max(0, r.height));
+          rect.setAttribute("fill", "#58a6ff");
+          rect.setAttribute("fill-opacity", 0.08);
+          rect.setAttribute("stroke", color);
+          rect.setAttribute("stroke-width", 2);
+          rect.setAttribute("vector-effect", "non-scaling-stroke");
+          if (isDraft) rect.setAttribute("stroke-dasharray", "6 4");
+          group.appendChild(rect);
+          appendMeasureText(group, r.x + 8, r.y - 8, measureLabel(measurement, measure));
+          return;
+        }
+
+        const line = document.createElementNS(SVG_NS, "line");
+        line.setAttribute("x1", measurement.start.x);
+        line.setAttribute("y1", measurement.start.y);
+        line.setAttribute("x2", measurement.end.x);
+        line.setAttribute("y2", measurement.end.y);
+        line.setAttribute("stroke", color);
+        line.setAttribute("stroke-width", 2);
+        line.setAttribute("vector-effect", "non-scaling-stroke");
+        if (isDraft) line.setAttribute("stroke-dasharray", "6 4");
+        group.appendChild(line);
+
+        const midX = (measurement.start.x + measurement.end.x) / 2;
+        const midY = (measurement.start.y + measurement.end.y) / 2;
+        appendMeasureText(group, midX + 8, midY - 8, measureLabel(measurement, measure));
+      }
+
+      function appendMeasurements(overlay) {
+        const toolState = ensureToolState(overlay);
+        const measure = toolState && toolState.measure;
+        if (!measure) return;
+        const items = (measure.measurements || []).slice();
+        const draft = measureDraft ? buildMeasurement(measureDraft.start, measureDraft.end, measure.mode, true) : null;
+        if (draft) items.push(draft);
+        if (!items.length) return;
+        const group = document.createElementNS(SVG_NS, "g");
+        group.setAttribute("pointer-events", "none");
+        group.setAttribute("opacity", overlay && overlay.visible === false ? 0 : 1);
+        for (const item of items) {
+          appendMeasurementShape(group, item, measure, Boolean(item.draft));
+        }
+        svg.appendChild(group);
+      }
+
+      // 全レイヤーの図形を先に取得 → まとめてクリア → 一括描画する。
+      async function render(overlay) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        const groups = [];
+        if (overlay && overlay.visible !== false) {
+          for (const layer of overlay.templateLayers || []) {
+            if (layer.visible === false) continue;
+            const primitives = applyLayerLayout(await fetchTemplate(layer), layer, w, h);
+            groups.push({ layer, primitives });
+          }
+        }
+
+        svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+        svg.setAttribute("width", w);
+        svg.setAttribute("height", h);
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+        if (overlay && overlay.visible !== false) {
+          for (const layer of overlay.imageLayers || []) {
+            appendImageLayer(overlay, layer);
+          }
+        }
+
+        for (const { layer, primitives } of groups) {
+          const group = document.createElementNS(SVG_NS, "g");
+          group.setAttribute("opacity", layer.opacity == null ? DEFAULT_TEMPLATE_OPACITY : layer.opacity);
+          const dash = (layer.style && layer.style.lineStyle) === "dashed";
+          const baseColor = (layer.style && layer.style.lineColor) || DEFAULT_LINE_COLOR;
+          const baseWidth = (layer.style && layer.style.lineWidth) || 1.5;
+          for (const p of primitives) {
+            const el = elementFor(p, w, h);
+            if (!el) continue;
+            el.setAttribute("stroke", strokeColor(baseColor, p.style));
+            el.setAttribute("stroke-width", strokeWidth(baseWidth, p.style));
+            if (p.type === "rect" && p.style === "accent") {
+              el.setAttribute("fill", strokeColor(baseColor, p.style));
+              el.setAttribute("fill-opacity", "0.14");
+            } else {
+              el.setAttribute("fill", "none");
+            }
+            if (dash) el.setAttribute("stroke-dasharray", "6 6");
+            group.appendChild(el);
+          }
+          svg.appendChild(group);
+        }
+
+        if (shouldDrawBoundsFrame(overlay)) appendBoundsFrame(w, h);
+        appendMeasurements(overlay);
+      }
+
+      function activeOverlay(state) {
+        if (!state || !state.overlays) return null;
+        return (
+          state.overlays.find((o) => o.id === state.activeOverlayId) || state.overlays[0] || null
+        );
+      }
+
+      async function refresh(force) {
+        try {
+          const res = await fetch("/state");
+          if (!res.ok) return;
+          const overlay = activeOverlay(await res.json());
+          currentOverlay = overlay;
+          applyInteractionMode(overlay);
+          const signature = JSON.stringify(overlay);
+          if (force || signature !== lastSignature) {
+            lastSignature = signature;
+            await render(overlay);
+          }
+        } catch (_) {
+          // サーバ未準備などは次回で回復する
+        }
+      }
+
+      const tauri = window.__TAURI__;
+      if (tauri && tauri.event && typeof tauri.event.listen === "function") {
+        tauri.event.listen("overlay:refresh", () => refresh(false));
+        tauri.event.listen("overlay:window-bounds", (event) => showBoundsHud(event.payload));
+      }
+
+      function eventPoint(event) {
+        return {
+          x: Math.max(0, Math.min(window.innerWidth, event.clientX)),
+          y: Math.max(0, Math.min(window.innerHeight, event.clientY)),
+        };
+      }
+
+      function adjustedMeasureEnd(start, rawEnd, mode, event, measure) {
+        if (!measure || measure.snap === false || !event.shiftKey) return rawEnd;
+        const dx = rawEnd.x - start.x;
+        const dy = rawEnd.y - start.y;
+        if (mode === "rect") {
+          const side = Math.max(Math.abs(dx), Math.abs(dy));
+          return {
+            x: start.x + (dx < 0 ? -side : side),
+            y: start.y + (dy < 0 ? -side : side),
+          };
+        }
+        const distance = Math.hypot(dx, dy);
+        if (!distance) return rawEnd;
+        const snapped = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+        return {
+          x: start.x + Math.cos(snapped) * distance,
+          y: start.y + Math.sin(snapped) * distance,
+        };
+      }
+
+      function buildMeasurement(start, end, mode, draft) {
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const distance = Math.hypot(dx, dy);
+        const angle = distance ? Math.atan2(dy, dx) * 180 / Math.PI : 0;
+        const measurement = {
+          id: draft ? "measure-draft" : "measure-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8),
+          type: mode === "rect" ? "rect" : "line",
+          start: { x: rounded(start.x), y: rounded(start.y) },
+          end: { x: rounded(end.x), y: rounded(end.y) },
+          delta: { x: rounded(dx), y: rounded(dy) },
+          distance: rounded(distance),
+          angle: rounded(angle),
+          pinned: true,
+          createdAt: new Date().toISOString(),
+        };
+        if (measurement.type === "rect") {
+          const width = Math.abs(dx);
+          const height = Math.abs(dy);
+          measurement.width = rounded(width);
+          measurement.height = rounded(height);
+          measurement.aspectRatio = height > 0 ? rounded(width / height) : null;
+          measurement.center = {
+            x: rounded((start.x + end.x) / 2),
+            y: rounded((start.y + end.y) / 2),
+          };
+        }
+        if (draft) measurement.draft = true;
+        return measurement;
+      }
+
+      async function restoreFromMeasureTool() {
+        if (!currentOverlay) return;
+        ensureToolState(currentOverlay);
+        currentOverlay.toolState.activeTool = null;
+        await patchOverlayState(currentOverlay);
+        const next = await invoke("set_overlay_mode", { mode: "view" });
+        if (next) {
+          currentOverlay = activeOverlay(next);
+          applyInteractionMode(currentOverlay);
+          lastSignature = "";
+          await render(currentOverlay);
+          return;
+        }
+        const previous = currentOverlay.toolState.previousClickThrough;
+        currentOverlay.clickThrough = previous == null ? true : Boolean(previous);
+        currentOverlay.mode = currentOverlay.clickThrough ? "view" : "edit";
+        currentOverlay.toolState.previousClickThrough = null;
+        currentOverlay.toolState.activeTool = null;
+        await patchOverlayState(currentOverlay);
+      }
+
+      async function restoreFromEyedropperTool() {
+        if (!currentOverlay) return;
+        hideLoupe();
+        ensureToolState(currentOverlay);
+        currentOverlay.toolState.activeTool = null;
+        await patchOverlayState(currentOverlay);
+        const next = await invoke("set_overlay_mode", { mode: "view" });
+        if (next) {
+          currentOverlay = activeOverlay(next);
+          applyInteractionMode(currentOverlay);
+          lastSignature = "";
+          await render(currentOverlay);
+          return;
+        }
+        const previous = currentOverlay.toolState.previousClickThrough;
+        currentOverlay.clickThrough = previous == null ? true : Boolean(previous);
+        currentOverlay.mode = currentOverlay.clickThrough ? "view" : "edit";
+        currentOverlay.toolState.previousClickThrough = null;
+        currentOverlay.toolState.activeTool = null;
+        await patchOverlayState(currentOverlay);
+      }
+
+      function rememberPickedColor(picked) {
+        const eyedropper = ensureToolState(currentOverlay).eyedropper;
+        eyedropper.currentColor = picked;
+        eyedropper.lastError = null;
+        const history = (eyedropper.history || []).filter((color) => color.hex !== picked.hex);
+        history.unshift(picked);
+        eyedropper.history = history.slice(0, 20);
+      }
+
+      function positionLoupe(event) {
+        const left = Math.min(window.innerWidth - 12, event.clientX + 18);
+        const top = Math.min(window.innerHeight - 12, event.clientY + 18);
+        colorLoupe.style.left = left + "px";
+        colorLoupe.style.top = top + "px";
+        colorLoupe.style.transform =
+          "translate(" + (left > window.innerWidth - 220 ? "-100%" : "0") + ", " +
+          (top > window.innerHeight - 220 ? "-100%" : "0") + ")";
+      }
+
+      function drawLoupe(region, centerColor) {
+        const eyedropper = ensureToolState(currentOverlay).eyedropper;
+        const size = region.size || eyedropper.loupeSize || 7;
+        const zoom = eyedropper.loupeZoom || 8;
+        const canvasSize = size * zoom;
+        colorLoupeCanvas.width = canvasSize;
+        colorLoupeCanvas.height = canvasSize;
+        colorLoupeCanvas.style.width = canvasSize + "px";
+        colorLoupeCanvas.style.height = canvasSize + "px";
+        const ctx = colorLoupeCanvas.getContext("2d");
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, canvasSize, canvasSize);
+        const pixels = region.pixels || [];
+        for (let row = 0; row < size; row++) {
+          for (let col = 0; col < size; col++) {
+            const pixel = pixels[row * size + col] || { r: 0, g: 0, b: 0, a: 255 };
+            ctx.fillStyle = "rgba(" + pixel.r + "," + pixel.g + "," + pixel.b + "," + ((pixel.a == null ? 255 : pixel.a) / 255) + ")";
+            ctx.fillRect(col * zoom, row * zoom, zoom, zoom);
+          }
+        }
+        const center = Math.floor(size / 2) * zoom;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(center + 1, center + 1, zoom - 2, zoom - 2);
+        ctx.strokeStyle = "#0f1419";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(center - 1, center - 1, zoom + 2, zoom + 2);
+        colorLoupeText.textContent = colorText(centerColor, eyedropper.displayFormat || "hex") || (centerColor && centerColor.hex) || "";
+        colorLoupe.classList.add("visible");
+      }
+
+      async function updateEyedropperPreview(event) {
+        if (!isEyedropperToolActive(currentOverlay)) return;
+        loupeLastEvent = event;
+        positionLoupe(event);
+        if (loupeBusy) {
+          loupeQueued = true;
+          return;
+        }
+        loupeBusy = true;
+        try {
+          do {
+            loupeQueued = false;
+            const eyedropper = ensureToolState(currentOverlay).eyedropper;
+            const latest = loupeLastEvent;
+            const region = await invoke("sample_screen_region", {
+              x: latest.screenX,
+              y: latest.screenY,
+              size: eyedropper.loupeSize || 7,
+            });
+            if (region && isEyedropperToolActive(currentOverlay)) {
+              loupeLastRegion = region;
+              drawLoupe(region, region.centerColor);
+            }
+          } while (loupeQueued && isEyedropperToolActive(currentOverlay));
+        } catch (e) {
+          colorLoupeText.textContent = String(e);
+          colorLoupe.classList.add("visible");
+        } finally {
+          loupeBusy = false;
+        }
+      }
+
+      function hideLoupe() {
+        colorLoupe.classList.remove("visible");
+        loupeQueued = false;
+        loupeLastEvent = null;
+        loupeLastRegion = null;
+      }
+
+      async function finishEyedropper(event) {
+        if (!isEyedropperToolActive(currentOverlay)) return;
+        event.preventDefault();
+        try {
+          const eyedropper = ensureToolState(currentOverlay).eyedropper;
+          const existing = loupeLastRegion && Math.abs(loupeLastRegion.x - Math.round(event.screenX)) <= 1 && Math.abs(loupeLastRegion.y - Math.round(event.screenY)) <= 1
+            ? loupeLastRegion
+            : null;
+          const region = existing || await invoke("sample_screen_region", {
+            x: event.screenX,
+            y: event.screenY,
+            size: eyedropper.loupeSize || 7,
+          });
+          const picked = region && region.centerColor;
+          if (!picked) throw new Error("screen color sampling is only available in the desktop app");
+          rememberPickedColor(picked);
+          if (eyedropper.autoCopy && navigator.clipboard) {
+            await navigator.clipboard.writeText(colorText(picked, eyedropper.displayFormat || "hex") || picked.hex);
+          }
+        } catch (e) {
+          ensureToolState(currentOverlay).eyedropper.lastError = String(e);
+        }
+        hideLoupe();
+        await restoreFromEyedropperTool();
+      }
+
+      window.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || !isEyedropperToolActive(currentOverlay)) return;
+        finishEyedropper(event).catch(() => refresh(true));
+      });
+
+      window.addEventListener("pointermove", (event) => {
+        if (!isEyedropperToolActive(currentOverlay)) return;
+        updateEyedropperPreview(event).catch(() => {});
+      });
+
+      async function cancelMeasure() {
+        if (!measureDraft) {
+          if (isMeasureToolActive(currentOverlay)) await restoreFromMeasureTool();
+          return;
+        }
+        measureDraft = null;
+        await render(currentOverlay);
+        await restoreFromMeasureTool();
+      }
+
+      async function finishMeasure(event) {
+        if (!measureDraft || event.pointerId !== measureDraft.pointerId) return;
+        const toolState = ensureToolState(currentOverlay);
+        const measure = toolState.measure;
+        measureDraft.end = adjustedMeasureEnd(measureDraft.start, eventPoint(event), measure.mode, event, measure);
+        const measurement = buildMeasurement(measureDraft.start, measureDraft.end, measure.mode, false);
+        measure.measurements = measure.keepMeasurements ? (measure.measurements || []).concat(measurement) : [measurement];
+        measureDraft = null;
+        await render(currentOverlay);
+        await restoreFromMeasureTool();
+      }
+
+      window.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || !isMeasureToolActive(currentOverlay)) return;
+        const toolState = ensureToolState(currentOverlay);
+        const start = eventPoint(event);
+        measureDraft = {
+          pointerId: event.pointerId,
+          start,
+          end: start,
+        };
+        event.preventDefault();
+        if (event.target && typeof event.target.setPointerCapture === "function") {
+          event.target.setPointerCapture(event.pointerId);
+        }
+        render(currentOverlay);
+      });
+
+      window.addEventListener("pointermove", (event) => {
+        if (!measureDraft || event.pointerId !== measureDraft.pointerId || !isMeasureToolActive(currentOverlay)) return;
+        const measure = ensureToolState(currentOverlay).measure;
+        measureDraft.end = adjustedMeasureEnd(measureDraft.start, eventPoint(event), measure.mode, event, measure);
+        render(currentOverlay);
+      });
+
+      window.addEventListener("pointerup", (event) => {
+        finishMeasure(event).catch(() => {
+          measureDraft = null;
+          refresh(true);
+        });
+      });
+
+      window.addEventListener("pointercancel", (event) => {
+        if (measureDraft && event.pointerId === measureDraft.pointerId) {
+          cancelMeasure().catch(() => refresh(true));
+        }
+      });
+
+      window.addEventListener("keydown", (event) => {
+        if (!isEyedropperToolActive(currentOverlay) || event.key !== "Escape") return;
+        event.preventDefault();
+        restoreFromEyedropperTool().catch(() => refresh(true));
+      });
+
+      window.addEventListener("keydown", (event) => {
+        if (!isMeasureToolActive(currentOverlay)) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          cancelMeasure().catch(() => refresh(true));
+        } else if (event.key === "Enter" && measureDraft) {
+          event.preventDefault();
+          finishMeasure({ ...event, pointerId: measureDraft.pointerId, clientX: measureDraft.end.x, clientY: measureDraft.end.y }).catch(() => refresh(true));
+        } else if (event.key === "Delete" || event.key === "Backspace") {
+          const measure = ensureToolState(currentOverlay).measure;
+          if (measure.measurements && measure.measurements.length) {
+            event.preventDefault();
+            measure.measurements.pop();
+            patchOverlayState(currentOverlay).catch(() => refresh(true));
+          }
+        }
+      });
+
+      window.addEventListener("pointerdown", (event) => {
+        if (
+          event.button !== 0 ||
+          !currentOverlay ||
+          currentOverlay.visible === false ||
+          currentOverlay.clickThrough !== false ||
+          currentOverlay.mode === "tool" ||
+          isResizeEdge(event)
+        ) {
+          return;
+        }
+        const bounds = fallbackBounds();
+        dragState = {
+          pointerId: event.pointerId,
+          startScreenX: event.screenX,
+          startScreenY: event.screenY,
+          startX: bounds.x,
+          startY: bounds.y,
+          width: bounds.width,
+          height: bounds.height,
+        };
+        event.preventDefault();
+        if (event.target && typeof event.target.setPointerCapture === "function") {
+          event.target.setPointerCapture(event.pointerId);
+        }
+        showBoundsHud(bounds);
+      });
+
+      window.addEventListener("pointermove", (event) => {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        const bounds = {
+          x: dragState.startX + event.screenX - dragState.startScreenX,
+          y: dragState.startY + event.screenY - dragState.startScreenY,
+          width: dragState.width,
+          height: dragState.height,
+        };
+        moveOverlay(bounds);
+      });
+
+      function finishDrag(event) {
+        if (!dragState || event.pointerId !== dragState.pointerId) return;
+        dragState = null;
+      }
+
+      window.addEventListener("pointerup", finishDrag);
+      window.addEventListener("pointercancel", finishDrag);
+      window.addEventListener("blur", () => {
+        dragState = null;
+      });
+
+      refresh(true);
+      setInterval(() => refresh(false), 3000);
+      window.addEventListener("resize", () => {
+        templateCache.clear();
+        showBoundsHud(fallbackBounds());
+        refresh(true);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-notify-overlay-refresh"
+description = "Enables the notify_overlay_refresh command without any pre-configured scope."
+commands.allow = ["notify_overlay_refresh"]
+
+[[permission]]
+identifier = "deny-notify-overlay-refresh"
+description = "Denies the notify_overlay_refresh command without any pre-configured scope."
+commands.deny = ["notify_overlay_refresh"]

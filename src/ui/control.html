@@ -1,0 +1,3418 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Composition Overlay — Control</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", "Yu Gothic UI", sans-serif;
+        background: #0f1419;
+        color: #c9d1d9;
+        padding: 14px;
+      }
+      body.light {
+        color-scheme: light;
+        background: #f5f7fa;
+        color: #1f2328;
+      }
+      body.light .section-head, body.light label, body.light .checkrow { color: #57606a; }
+      body.light .section-head > span { color: #1f2328; }
+      body.light select, body.light input[type="number"], body.light input[type="text"], body.light textarea {
+        background: #ffffff; color: #1f2328; border-color: #d0d7de;
+      }
+      body.light li.layer, body.light .btn, body.light .toggle, body.light .shortcut-recorder, body.light .shortcut-clear {
+        background: #ffffff; color: #1f2328; border-color: #d0d7de;
+      }
+      body.light li.layer.active { border-color: #0969da; background: #ddf4ff; }
+      body.light li.layer button { color: #57606a; }
+      body.light #ctHint, body.light #status { color: #57606a; }
+      body.light .warning-box { background: #fff8c5; border-color: #d4a72c; color: #7d4e00; }
+      body.light .shortcut-recorder.recording { border-color: #0969da; box-shadow: 0 0 0 2px rgba(9, 105, 218, 0.18); }
+      body.light .shortcut-recorder.empty { color: #57606a; }
+      body.light kbd.shortcut-key { background: #f6f8fa; border-color: #d0d7de; color: #1f2328; }
+      body.light hr { border-top-color: #d8dee4; }
+      .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+      .tabbar {
+        display: flex; align-items: flex-end; gap: 2px;
+        border-bottom: 1px solid #30363d; margin: 0 0 12px; padding: 0 4px;
+      }
+      .tab-button {
+        position: relative; flex: 1 1 0; min-height: 34px;
+        border: 1px solid #30363d; border-bottom: none;
+        background: #161b22; color: #9da7b1;
+        border-radius: 7px 7px 0 0; padding: 8px 8px 7px;
+        font-size: 0.8rem; cursor: pointer;
+      }
+      .tab-button.active {
+        background: #0f1419; border-color: #58a6ff; color: #f0f6fc;
+        box-shadow: inset 0 3px 0 #58a6ff;
+        z-index: 1;
+      }
+      .tab-button.active::after {
+        content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+        background: #0f1419;
+      }
+      .tab-button:hover { color: #f0f6fc; border-color: #58a6ff; }
+      .tab-button:focus-visible { outline: 2px solid #58a6ff; outline-offset: -3px; }
+      body.light .tabbar { border-bottom-color: #d0d7de; }
+      body.light .tab-button { background: #ffffff; color: #57606a; border-color: #d0d7de; }
+      body.light .tab-button.active {
+        border-color: #0969da; background: #f5f7fa; color: #1f2328;
+        box-shadow: inset 0 3px 0 #0969da;
+      }
+      body.light .tab-button.active::after { background: #f5f7fa; }
+      body.light .tab-button:hover { color: #1f2328; border-color: #0969da; }
+      body.light .tab-button:focus-visible { outline-color: #0969da; }
+      .tab-hidden { display: none !important; }
+      h1 { font-size: 1rem; margin: 0; }
+      .section { margin-bottom: 14px; }
+      .section-head {
+        display: flex; justify-content: space-between; align-items: center;
+        font-size: 0.8rem; color: #9da7b1; margin-bottom: 6px;
+      }
+      .section-head > span {
+        color: #f0f6fc;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+      .section-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+      .section-actions { display: inline-flex; align-items: center; gap: 6px; }
+      .section-toggle { width: 28px; height: 28px; padding: 0; }
+      .section-toggle svg { width: 16px; height: 16px; stroke: currentColor; transition: transform 0.14s ease; }
+      .foldable-section.folded > .section-head .section-toggle svg { transform: rotate(-90deg); }
+      .foldable-section.folded > .section-body { display: none; }
+      .field { margin-bottom: 12px; }
+      label { display: block; font-size: 0.8rem; color: #9da7b1; margin-bottom: 4px; }
+      select, input[type="number"], input[type="text"], textarea {
+        width: 100%; box-sizing: border-box; background: #161b22; color: #c9d1d9;
+        border: 1px solid #30363d; border-radius: 6px; padding: 6px 8px;
+      }
+      textarea { min-height: 150px; resize: vertical; font-family: Consolas, "SFMono-Regular", monospace; font-size: 0.75rem; }
+      input[type="file"] { display: none; }
+      input[type="range"] { width: 100%; }
+      .row { display: flex; gap: 8px; align-items: flex-end; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .checkrow { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #9da7b1; margin-bottom: 10px; }
+      .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+      #resolutionPreset { grid-column: span 2; }
+      ul#layerList, ul#imageLayerList { list-style: none; margin: 0; padding: 0; }
+      li.layer {
+        display: flex; align-items: center; gap: 6px;
+        background: #161b22; border: 1px solid #30363d; border-radius: 6px;
+        box-sizing: border-box; max-width: 100%;
+        padding: 6px 8px; margin-bottom: 6px; cursor: pointer;
+      }
+      li.layer.active { border-color: #58a6ff; background: #1b2430; }
+      li.layer .name {
+        flex: 1 1 auto; min-width: 0; overflow: hidden;
+        font-size: 0.82rem; text-overflow: ellipsis; white-space: nowrap;
+      }
+      li.layer button {
+        flex: 0 0 auto;
+        border: none; background: transparent; color: #9da7b1; cursor: pointer;
+        font-size: 0.9rem; line-height: 1; padding: 2px 4px;
+      }
+      .btn {
+        border: 1px solid #30363d; background: #161b22; color: #c9d1d9;
+        border-radius: 6px; padding: 4px 10px; font-size: 0.78rem; cursor: pointer;
+      }
+      .btn.icon-btn {
+        width: 32px; height: 32px; padding: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+      }
+      .btn.icon-btn:hover { border-color: #58a6ff; color: #f0f6fc; }
+      .btn.icon-btn svg { width: 18px; height: 18px; stroke: currentColor; }
+      .collapse-expand-icon { display: none; }
+      body.collapsed .collapse-icon { display: none; }
+      body.collapsed .collapse-expand-icon { display: block; }
+      .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .btn.warn { border-color: #8b3a3a; color: #ffb4b4; }
+      .shortcut-row { display: grid; grid-template-columns: minmax(0, 1fr) 34px; gap: 6px; }
+      .shortcut-recorder, .shortcut-clear {
+        border: 1px solid #30363d; background: #161b22; color: #c9d1d9;
+        border-radius: 6px; min-height: 34px; cursor: pointer;
+      }
+      .shortcut-recorder {
+        width: 100%; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+        padding: 5px 8px; text-align: left;
+      }
+      .shortcut-recorder.empty { color: #7d8590; }
+      .shortcut-recorder.recording { border-color: #58a6ff; box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.18); }
+      .shortcut-recorder.hotkey-warning { border-color: #d29922; box-shadow: 0 0 0 1px rgba(210, 153, 34, 0.35); }
+      .shortcut-clear { padding: 0; font-size: 1rem; line-height: 1; }
+      kbd.shortcut-key {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 22px; min-height: 20px; padding: 1px 6px;
+        border: 1px solid #30363d; border-radius: 4px;
+        background: #0f1419; color: #f0f6fc;
+        font-family: "Segoe UI", "Yu Gothic UI", sans-serif; font-size: 0.72rem;
+      }
+      .shortcut-placeholder { font-size: 0.78rem; }
+      .warning-box {
+        background: #2d230f; border: 1px solid #8a6a12; border-radius: 6px;
+        color: #f0c36a; font-size: 0.72rem; line-height: 1.35;
+        padding: 7px 8px; margin: 0 0 10px;
+      }
+      .warning-box div + div { margin-top: 4px; }
+      .color-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 8px; }
+      .color-swatch {
+        width: 32px; height: 32px; border: 1px solid #30363d; border-radius: 6px;
+        background: #000;
+      }
+      .color-values { font-size: 0.76rem; line-height: 1.45; color: #9da7b1; word-break: break-word; }
+      .contrast-result {
+        border: 1px solid #30363d; border-radius: 6px; padding: 8px;
+        background: #161b22; font-size: 0.78rem; line-height: 1.5;
+      }
+      .contrast-preview {
+        border: 1px solid #30363d; border-radius: 6px; padding: 10px;
+        margin-bottom: 8px; font-size: 0.86rem; line-height: 1.4;
+      }
+      .contrast-result strong { color: #f0f6fc; }
+      body.light .color-swatch, body.light .contrast-result, body.light .contrast-preview { border-color: #d0d7de; background: #ffffff; }
+      body.light .contrast-result strong { color: #1f2328; }
+      body.light .color-values { color: #57606a; }
+      .toggle {
+        display: flex; justify-content: space-between; align-items: center;
+        background: #161b22; border: 1px solid #30363d; border-radius: 6px;
+        padding: 8px 10px; margin-bottom: 8px;
+      }
+      button.tg { border: none; border-radius: 999px; padding: 4px 12px; font-size: 0.78rem; cursor: pointer; color: #fff; }
+      .on { background: #238636; } .off { background: #6e7681; }
+      #ctHint { font-size: 0.72rem; color: #7d8590; margin: -2px 0 10px; }
+      #status { font-size: 0.72rem; color: #7d8590; margin-top: 6px; min-height: 1em; }
+      hr { border: none; border-top: 1px solid #21262d; margin: 12px 0; }
+      body.collapsed .collapsible { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="topbar">
+      <h1>Composition Overlay</h1>
+      <button id="collapsePanel" class="btn icon-btn" type="button" aria-label="折りたたみ" title="折りたたみ">
+        <svg class="collapse-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M6 15l6-6 6 6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <svg class="collapse-expand-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="section">
+      <div class="toggle"><span>Overlay 表示</span><button id="visible" class="tg on">ON</button></div>
+      <div class="toggle"><span>クリック透過</span><button id="clickThrough" class="tg on">ON</button></div>
+      <p id="ctHint">クリック透過 ON 中は下のアプリを操作できます (Overlay は直接クリックできません)。</p>
+      <input id="overlayMode" type="hidden" value="view" />
+    </div>
+
+    <div class="tabbar collapsible" role="tablist" aria-label="設定カテゴリ">
+      <button id="tabTemplates" class="tab-button active" type="button" role="tab" aria-selected="true" data-tab-target="templates">テンプレート</button>
+      <button id="tabTools" class="tab-button" type="button" role="tab" aria-selected="false" data-tab-target="tools">ツール</button>
+      <button id="tabSettings" class="tab-button" type="button" role="tab" aria-selected="false" data-tab-target="settings">設定</button>
+    </div>
+
+    <hr class="collapsible" data-tab-section="templates" />
+
+    <div class="section collapsible foldable-section" data-tab-section="templates" data-foldable-section="presets">
+      <div class="section-head">
+        <span class="section-title">プリセット</span>
+        <span class="section-actions">
+          <button class="btn icon-btn section-toggle" type="button" data-section-toggle="presets" aria-expanded="true" aria-label="プリセットを折りたたむ" title="折りたたみ">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </span>
+      </div>
+      <div class="section-body">
+        <div class="field">
+          <label for="presetName">名前</label>
+          <input id="presetName" type="text" maxlength="80" placeholder="例: Manga rough" />
+        </div>
+        <div class="field">
+          <label for="presetList">一覧</label>
+          <select id="presetList"></select>
+        </div>
+        <div class="actions">
+          <button id="savePreset" class="btn">保存</button>
+          <button id="loadPreset" class="btn">読込</button>
+          <button id="renamePreset" class="btn">名称変更</button>
+          <button id="deletePreset" class="btn warn">削除</button>
+          <button id="exportPreset" class="btn">JSON出力</button>
+          <button id="importPreset" class="btn">JSON入力</button>
+          <input id="presetImportFile" type="file" accept="application/json,.json" />
+        </div>
+      </div>
+    </div>
+
+    <hr class="collapsible" data-tab-section="templates" />
+
+    <div class="section collapsible foldable-section" data-tab-section="templates" data-foldable-section="bounds">
+      <div class="section-head">
+        <span class="section-title">表示先 / サイズ</span>
+        <span class="section-actions">
+          <button class="btn icon-btn section-toggle" type="button" data-section-toggle="bounds" aria-expanded="true" aria-label="表示先 / サイズを折りたたむ" title="折りたたみ">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </span>
+      </div>
+      <div class="section-body">
+        <div class="field">
+          <label for="monitorList">モニター</label>
+          <select id="monitorList"></select>
+        </div>
+        <div class="actions">
+          <button id="refreshMonitors" class="btn">更新</button>
+          <button id="fitMonitor" class="btn">フィット</button>
+          <select id="resolutionPreset" aria-label="解像度プリセット">
+            <option value="">解像度プリセット</option>
+            <option value="1280x720">1280 x 720</option>
+            <option value="1366x768">1366 x 768</option>
+            <option value="1600x900">1600 x 900</option>
+            <option value="1920x1080">1920 x 1080</option>
+            <option value="1920x1200">1920 x 1200</option>
+            <option value="2560x1440">2560 x 1440</option>
+            <option value="3440x1440">3440 x 1440</option>
+            <option value="3840x2160">3840 x 2160</option>
+            <option value="1080x1920">1080 x 1920</option>
+          </select>
+        </div>
+        <div class="field grid2" style="margin-top: 10px">
+          <div>
+            <label for="boundX">X</label>
+            <input id="boundX" type="number" step="1" />
+          </div>
+          <div>
+            <label for="boundY">Y</label>
+            <input id="boundY" type="number" step="1" />
+          </div>
+          <div>
+            <label for="boundW">幅</label>
+            <input id="boundW" type="number" min="64" step="1" />
+          </div>
+          <div>
+            <label for="boundH">高さ</label>
+            <input id="boundH" type="number" min="64" step="1" />
+          </div>
+        </div>
+        <label class="checkrow"><input id="lockAspect" type="checkbox" /> アスペクト比固定</label>
+        <label class="checkrow"><input id="boundsFrameVisible" type="checkbox" /> 範囲枠を表示</label>
+        <div class="field grid2">
+          <div>
+            <label for="aspectW">横比</label>
+            <input id="aspectW" type="number" min="1" step="1" />
+          </div>
+          <div>
+            <label for="aspectH">縦比</label>
+            <input id="aspectH" type="number" min="1" step="1" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="collapsible" data-tab-section="templates" />
+
+    <div class="section collapsible" data-tab-section="templates">
+      <div class="section-head">
+        <span>レイヤー (重ねて同時表示)</span>
+        <button id="addLayer" class="btn">＋ 追加</button>
+      </div>
+      <ul id="layerList"></ul>
+    </div>
+
+    <hr class="collapsible" data-tab-section="tools" />
+
+    <div class="section collapsible" data-tab-section="tools">
+      <div class="section-head">
+        <span>計測ツール</span>
+        <button id="measureStart" class="btn">Start</button>
+      </div>
+      <div class="field">
+        <label for="measureMode">Mode</label>
+        <select id="measureMode">
+          <option value="line">Line</option>
+          <option value="rect">Rect</option>
+        </select>
+      </div>
+      <label class="checkrow"><input id="measureKeep" type="checkbox" /> Keep measurements</label>
+      <label class="checkrow"><input id="measureSnap" type="checkbox" /> Snap with Shift</label>
+      <label class="checkrow"><input id="measureShowAngle" type="checkbox" /> Show angle</label>
+      <label class="checkrow"><input id="measureShowAspect" type="checkbox" /> Show aspect ratio</label>
+      <button id="measureClear" class="btn warn" type="button">Clear all</button>
+    </div>
+
+    <hr class="collapsible" data-tab-section="tools" />
+
+    <div class="section collapsible" data-tab-section="tools">
+      <div class="section-head">
+        <span>カラー</span>
+        <button id="eyedropperStart" class="btn">Pick</button>
+      </div>
+      <div id="eyedropperError" class="warning-box" hidden></div>
+      <div class="color-row">
+        <div id="currentColorSwatch" class="color-swatch"></div>
+        <div id="currentColorValues" class="color-values"></div>
+      </div>
+      <div class="actions">
+        <button id="copyHex" class="btn">Copy HEX</button>
+        <button id="copyRgb" class="btn">Copy RGB</button>
+        <button id="copyHsl" class="btn">Copy HSL</button>
+        <button id="copyHsv" class="btn">Copy HSV</button>
+        <button id="copyOklch" class="btn">Copy OKLCH</button>
+        <button id="setForegroundFromPick" class="btn">Set FG</button>
+        <button id="setBackgroundFromPick" class="btn">Set BG</button>
+      </div>
+      <div class="field grid2" style="margin-top: 10px">
+        <div>
+          <label for="eyedropperFormat">Format</label>
+          <select id="eyedropperFormat">
+            <option value="hex">HEX</option>
+            <option value="rgb">RGB</option>
+            <option value="hsl">HSL</option>
+            <option value="hsv">HSV</option>
+            <option value="oklch">OKLCH</option>
+          </select>
+        </div>
+        <div>
+          <label for="eyedropperLoupeSize">Loupe</label>
+          <select id="eyedropperLoupeSize">
+            <option value="5">5 x 5</option>
+            <option value="7">7 x 7</option>
+            <option value="11">11 x 11</option>
+            <option value="15">15 x 15</option>
+          </select>
+        </div>
+        <div>
+          <label for="eyedropperLoupeZoom">Zoom</label>
+          <select id="eyedropperLoupeZoom">
+            <option value="5">5x</option>
+            <option value="8">8x</option>
+            <option value="12">12x</option>
+            <option value="16">16x</option>
+          </select>
+        </div>
+      </div>
+      <label class="checkrow"><input id="eyedropperAutoCopy" type="checkbox" /> Auto copy on click</label>
+      <div class="field" style="margin-top: 10px">
+        <label for="colorHistoryList">History</label>
+        <select id="colorHistoryList"></select>
+      </div>
+      <button id="clearColorHistory" class="btn warn" type="button">Clear history</button>
+    </div>
+
+    <hr class="collapsible" data-tab-section="tools" />
+
+    <div class="section collapsible" data-tab-section="tools">
+      <div class="section-head">
+        <span>コントラスト</span>
+        <button id="swapContrastColors" class="btn">Swap</button>
+      </div>
+      <div class="field grid2">
+        <div>
+          <label for="contrastForeground">Foreground</label>
+          <input id="contrastForeground" type="text" maxlength="7" />
+        </div>
+        <div>
+          <label for="contrastBackground">Background</label>
+          <input id="contrastBackground" type="text" maxlength="7" />
+        </div>
+      </div>
+      <div id="contrastPreview" class="contrast-preview"></div>
+      <div id="contrastResult" class="contrast-result"></div>
+      <button id="copyContrastResult" class="btn" type="button" style="margin-top: 8px">Copy result</button>
+    </div>
+
+    <hr class="collapsible" data-tab-section="templates" />
+
+    <div class="section collapsible foldable-section" id="editor" data-tab-section="templates" data-foldable-section="template-editor">
+      <div class="section-head">
+        <span class="section-title">選択中レイヤー設定</span>
+        <button class="btn icon-btn section-toggle" type="button" data-section-toggle="template-editor" aria-expanded="true" aria-label="選択中レイヤー設定を折りたたむ" title="折りたたみ">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="section-body">
+      <div class="field">
+        <label for="template">テンプレート (選択中レイヤー)</label>
+        <select id="template"></select>
+      </div>
+
+      <div class="field" id="fldDirection" hidden>
+        <label for="direction">向き / 反転</label>
+        <select id="direction">
+          <option value="top-left">左上</option>
+          <option value="top-right">右上</option>
+          <option value="bottom-left">左下</option>
+          <option value="bottom-right">右下</option>
+        </select>
+      </div>
+
+      <div class="field grid2" id="fldSpiralAspect" hidden>
+        <div>
+          <label for="spiralAspectMode">表示モード</label>
+          <select id="spiralAspectMode">
+            <option value="stretch">Stretch</option>
+            <option value="preserve">Preserve Aspect Ratio</option>
+          </select>
+        </div>
+        <div>
+          <label for="spiralOrientation">向き</label>
+          <select id="spiralOrientation">
+            <option value="landscape">横長</option>
+            <option value="portrait">縦長</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field" id="fldSpiralPlacement" hidden>
+        <label for="spiralPlacement">配置</label>
+        <select id="spiralPlacement">
+          <option value="center">中央</option>
+          <option value="top-left">左上</option>
+          <option value="top-right">右上</option>
+          <option value="bottom-left">左下</option>
+          <option value="bottom-right">右下</option>
+        </select>
+      </div>
+
+      <div class="field" id="fldDivisions" hidden>
+        <label for="divisions">分割数 (方眼): <span id="divisionsVal"></span></label>
+        <input id="divisions" type="range" min="2" max="32" step="1" />
+      </div>
+
+      <div class="field" id="fldCount" hidden>
+        <label for="countParam"><span id="countParamLabel">数</span>: <span id="countParamVal"></span></label>
+        <input id="countParam" type="range" min="2" max="32" step="1" />
+      </div>
+
+      <div class="field grid2" id="fldOnePoint" hidden>
+        <div>
+          <label for="vanishX">消失点 X</label>
+          <input id="vanishX" type="number" min="0.05" max="0.95" step="0.01" />
+        </div>
+        <div>
+          <label for="horizonY">水平線 Y</label>
+          <input id="horizonY" type="number" min="0.05" max="0.95" step="0.01" />
+        </div>
+      </div>
+
+      <div class="field grid2" id="fldTwoPoint" hidden>
+        <div>
+          <label for="leftVanishX">左消失点 X</label>
+          <input id="leftVanishX" type="number" min="0.01" max="0.49" step="0.01" />
+        </div>
+        <div>
+          <label for="rightVanishX">右消失点 X</label>
+          <input id="rightVanishX" type="number" min="0.51" max="0.99" step="0.01" />
+        </div>
+        <div>
+          <label for="twoHorizonY">水平線 Y</label>
+          <input id="twoHorizonY" type="number" min="0.05" max="0.95" step="0.01" />
+        </div>
+      </div>
+
+      <div class="field grid2" id="fldUiGrid" hidden>
+        <div>
+          <label for="uiColumns">カラム</label>
+          <input id="uiColumns" type="number" min="2" max="16" step="1" />
+        </div>
+        <div>
+          <label for="uiRows">行</label>
+          <input id="uiRows" type="number" min="2" max="16" step="1" />
+        </div>
+      </div>
+
+      <div class="field" id="fldSnsProfile" hidden>
+        <label for="snsProfile">SNS</label>
+        <select id="snsProfile">
+          <option value="instagram-square">Instagram 1:1</option>
+          <option value="reels">Reels / Shorts 9:16</option>
+          <option value="tiktok">TikTok 9:16</option>
+          <option value="youtube-thumbnail">YouTube Thumbnail</option>
+        </select>
+      </div>
+
+      <div id="fldDesignerGrid" hidden>
+        <div class="field grid2">
+          <div>
+            <label for="designerGridUnit">Unit px</label>
+            <input id="designerGridUnit" type="number" min="1" max="512" step="1" />
+          </div>
+          <div>
+            <label for="designerGridMajor">Major every</label>
+            <input id="designerGridMajor" type="number" min="1" max="100" step="1" />
+          </div>
+          <div>
+            <label for="designerGridOriginX">Origin X</label>
+            <input id="designerGridOriginX" type="number" step="1" />
+          </div>
+          <div>
+            <label for="designerGridOriginY">Origin Y</label>
+            <input id="designerGridOriginY" type="number" step="1" />
+          </div>
+        </div>
+      </div>
+
+      <div id="fldColumnGrid" hidden>
+        <div class="field">
+          <label for="columnPreset">Column preset</label>
+          <select id="columnPreset">
+            <option value="">Custom</option>
+            <option value="web-1200-24">Web 12 / 1200 / 24</option>
+            <option value="web-1140-30">Web 12 / 1140 / 30</option>
+            <option value="tablet-8-24">Tablet 8 / 24</option>
+            <option value="mobile-4-16">Mobile 4 / 16</option>
+            <option value="editorial-6-20">Editorial 6 / 20</option>
+          </select>
+        </div>
+        <div class="field grid2">
+          <div>
+            <label for="columnCount">Columns</label>
+            <input id="columnCount" type="number" min="1" max="48" step="1" />
+          </div>
+          <div>
+            <label for="columnGutter">Gutter</label>
+            <input id="columnGutter" type="number" min="0" step="1" />
+          </div>
+          <div>
+            <label for="columnMaxWidth">Max width</label>
+            <input id="columnMaxWidth" type="number" min="1" step="1" />
+          </div>
+          <div>
+            <label for="columnAlignment">Alignment</label>
+            <select id="columnAlignment">
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+        </div>
+        <label class="checkrow"><input id="columnShowFill" type="checkbox" /> Show fill</label>
+        <label class="checkrow"><input id="columnShowGutters" type="checkbox" /> Show gutters</label>
+        <div id="columnGridError" class="warning-box" hidden></div>
+      </div>
+
+      <div id="fldSafeArea" hidden>
+        <div class="field">
+          <label for="safePreset">Safe area preset</label>
+          <select id="safePreset">
+            <option value="youtube-thumbnail">YouTube Thumbnail 16:9</option>
+            <option value="youtube-end-screen">YouTube End Screen 16:9</option>
+            <option value="youtube-shorts">YouTube Shorts 9:16</option>
+            <option value="instagram-square">Instagram Square 1:1</option>
+            <option value="instagram-portrait">Instagram Portrait 4:5</option>
+            <option value="instagram-stories">Instagram Stories/Reels 9:16</option>
+            <option value="tiktok">TikTok 9:16</option>
+            <option value="x-header">X/Twitter Header</option>
+            <option value="facebook-ad-square">Facebook/Meta Ad 1:1</option>
+            <option value="google-display-300x250">Google Display 300x250</option>
+            <option value="google-display-728x90">Google Display 728x90</option>
+            <option value="line-rich-menu">LINE Rich Menu</option>
+            <option value="a4-print">A4 Print Safe Area</option>
+            <option value="b5-manga-cover">B5 Manga Cover Safe Area</option>
+          </select>
+        </div>
+        <div class="field grid2">
+          <div>
+            <label for="safeMargin">Safe margin %</label>
+            <input id="safeMargin" type="number" min="0" max="45" step="1" />
+          </div>
+          <div>
+            <label for="safeFitMode">Fit mode</label>
+            <select id="safeFitMode">
+              <option value="contain">Contain</option>
+              <option value="cover">Cover</option>
+              <option value="stretch">Stretch</option>
+            </select>
+          </div>
+        </div>
+        <label class="checkrow"><input id="safeDimOutside" type="checkbox" /> Dim outside</label>
+        <label class="checkrow"><input id="safeShowCenter" type="checkbox" /> Show center</label>
+      </div>
+
+      <div class="field">
+        <label for="opacity">透明度 (<span id="opacityVal"></span>)</label>
+        <input id="opacity" type="range" min="0.1" max="1" step="0.05" />
+      </div>
+
+      <div class="field row">
+        <div style="flex:1">
+          <label for="color">線色</label>
+          <input id="color" type="color" style="width:100%;height:32px;border:none;background:none" />
+        </div>
+        <div style="flex:1">
+          <label for="width">線幅</label>
+          <input id="width" type="number" min="0.5" max="10" step="0.5" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="dash">線種</label>
+        <select id="dash">
+          <option value="solid">実線</option>
+          <option value="dashed">破線</option>
+        </select>
+      </div>
+      </div>
+    </div>
+
+    <hr class="collapsible" data-tab-section="templates" />
+
+    <div class="section collapsible" data-tab-section="templates">
+      <div class="section-head">
+        <span>画像オーバーレイ</span>
+        <button id="addImageLayer" class="btn">Add image</button>
+      </div>
+      <input id="imageLayerFile" type="file" accept="image/png,image/jpeg,image/webp" />
+      <ul id="imageLayerList"></ul>
+      <div id="imageLayerEditor" hidden>
+        <div class="field grid2">
+          <div>
+            <label for="imageX">X</label>
+            <input id="imageX" type="number" step="1" />
+          </div>
+          <div>
+            <label for="imageY">Y</label>
+            <input id="imageY" type="number" step="1" />
+          </div>
+          <div>
+            <label for="imageW">Width</label>
+            <input id="imageW" type="number" min="1" step="1" />
+          </div>
+          <div>
+            <label for="imageH">Height</label>
+            <input id="imageH" type="number" min="1" step="1" />
+          </div>
+        </div>
+        <div class="field grid2">
+          <div>
+            <label for="imageOpacity">Opacity (<span id="imageOpacityVal"></span>)</label>
+            <input id="imageOpacity" type="range" min="0.05" max="1" step="0.05" />
+          </div>
+          <div>
+            <label for="imageRotation">Rotation</label>
+            <input id="imageRotation" type="number" step="1" />
+          </div>
+        </div>
+        <label class="checkrow"><input id="imageLocked" type="checkbox" /> Lock</label>
+        <label class="checkrow"><input id="imageFlipX" type="checkbox" /> Flip X</label>
+        <label class="checkrow"><input id="imageFlipY" type="checkbox" /> Flip Y</label>
+        <div class="actions">
+          <button id="imageOriginalSize" class="btn">Original</button>
+          <button id="imageFitOverlay" class="btn">Fit Overlay</button>
+          <button id="imageFitWidth" class="btn">Fit Width</button>
+          <button id="imageFitHeight" class="btn">Fit Height</button>
+          <button id="imageContain" class="btn">Contain</button>
+          <button id="imageCenter" class="btn">Center</button>
+        </div>
+      </div>
+    </div>
+
+    <hr class="collapsible" data-tab-section="templates" />
+
+    <div class="section collapsible foldable-section" data-tab-section="templates" data-foldable-section="custom-template">
+      <div class="section-head">
+        <span class="section-title">カスタムテンプレート</span>
+        <span class="section-actions">
+          <button class="btn icon-btn section-toggle" type="button" data-section-toggle="custom-template" aria-expanded="true" aria-label="カスタムテンプレートを折りたたむ" title="折りたたみ">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </span>
+      </div>
+      <div class="section-body">
+        <div class="field">
+          <label for="customTemplateName">名前</label>
+          <input id="customTemplateName" type="text" maxlength="80" placeholder="例: Safe title box" />
+        </div>
+        <div class="field">
+          <label for="customTemplateList">一覧</label>
+          <select id="customTemplateList"></select>
+        </div>
+        <div class="actions">
+          <button id="saveCustomTemplate" class="btn">保存</button>
+          <button id="loadCustomTemplate" class="btn">読込</button>
+          <button id="validateCustomTemplate" class="btn">検証</button>
+          <button id="deleteCustomTemplate" class="btn warn">削除</button>
+          <button id="exportCustomTemplate" class="btn">JSON出力</button>
+          <button id="importCustomTemplate" class="btn">JSON入力</button>
+          <select id="customTemplateSample" aria-label="サンプルJSON">
+            <option value="">サンプルJSON</option>
+          </select>
+          <input id="customTemplateImportFile" type="file" accept="application/json,.json" />
+        </div>
+        <div class="field" style="margin-top: 10px">
+          <label for="customTemplateJson">JSON</label>
+          <textarea id="customTemplateJson" spellcheck="false"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <hr class="collapsible" data-tab-section="settings" />
+
+    <div class="section collapsible" data-tab-section="settings">
+      <div class="section-head">
+        <span>ホットキー</span>
+      </div>
+      <label class="checkrow"><input id="hotkeysEnabled" type="checkbox" /> 有効</label>
+      <div id="hotkeyWarnings" class="warning-box" hidden></div>
+      <div class="field">
+        <label for="hkToggleOverlayRecorder">表示切替</label>
+        <input id="hkToggleOverlay" type="hidden" />
+        <div class="shortcut-row">
+          <button id="hkToggleOverlayRecorder" class="shortcut-recorder" type="button" data-hotkey-input="hkToggleOverlay"></button>
+          <button class="shortcut-clear" type="button" data-hotkey-clear="hkToggleOverlay" title="クリア" aria-label="表示切替をクリア">×</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="hkToggleClickRecorder">クリック透過切替</label>
+        <input id="hkToggleClick" type="hidden" />
+        <div class="shortcut-row">
+          <button id="hkToggleClickRecorder" class="shortcut-recorder" type="button" data-hotkey-input="hkToggleClick"></button>
+          <button class="shortcut-clear" type="button" data-hotkey-clear="hkToggleClick" title="クリア" aria-label="クリック透過切替をクリア">×</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="hkTemporaryRecorder">一時表示</label>
+        <input id="hkTemporary" type="hidden" />
+        <div class="shortcut-row">
+          <button id="hkTemporaryRecorder" class="shortcut-recorder" type="button" data-hotkey-input="hkTemporary"></button>
+          <button class="shortcut-clear" type="button" data-hotkey-clear="hkTemporary" title="クリア" aria-label="一時表示をクリア">×</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="hkShowControlRecorder">パネル表示</label>
+        <input id="hkShowControl" type="hidden" />
+        <div class="shortcut-row">
+          <button id="hkShowControlRecorder" class="shortcut-recorder" type="button" data-hotkey-input="hkShowControl"></button>
+          <button class="shortcut-clear" type="button" data-hotkey-clear="hkShowControl" title="クリア" aria-label="パネル表示をクリア">×</button>
+        </div>
+      </div>
+    </div>
+
+    <hr class="collapsible" data-tab-section="settings" />
+
+    <div class="section collapsible" data-tab-section="settings">
+      <div class="section-head">
+        <span>一般設定</span>
+      </div>
+      <div class="field grid2">
+        <div>
+          <label for="themeSetting">テーマ</label>
+          <select id="themeSetting">
+            <option value="system">System</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+        <div>
+          <label for="languageSetting">言語</label>
+          <select id="languageSetting">
+            <option value="ja">日本語</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="runDiagnostics" class="btn">診断</button>
+      </div>
+    </div>
+
+    <div id="status"></div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const setStatus = (m) => ($("status").textContent = m);
+      window.addEventListener("contextmenu", (event) => event.preventDefault());
+
+      let currentLanguage = "ja";
+      const UI_TEXT = {
+        ja: {
+          title: "Composition Overlay — Control",
+          collapse: "折りたたみ", expand: "展開",
+          overlayVisible: "Overlay 表示", clickThrough: "クリック透過",
+          clickThroughHint: "クリック透過 ON 中は下のアプリを操作できます (Overlay は直接クリックできません)。",
+          tabTemplates: "テンプレート", tabTools: "ツール", tabSettings: "設定",
+          presets: "プリセット", save: "保存", name: "名前", list: "一覧", load: "読込", rename: "名称変更", delete: "削除",
+          exportJson: "JSON出力", importJson: "JSON入力",
+          bounds: "表示先 / サイズ", refresh: "更新", monitor: "モニター", fit: "フィット", resolutionPreset: "解像度プリセット",
+          x: "X", y: "Y", width: "幅", height: "高さ", lockAspect: "アスペクト比固定", showBoundsFrame: "範囲枠を表示",
+          aspectW: "横比", aspectH: "縦比", layers: "レイヤー (重ねて同時表示)", add: "＋ 追加",
+          imageOverlay: "画像オーバーレイ", measureTool: "計測ツール", mode: "Mode", start: "Start", stop: "Stop", keepMeasurements: "Keep measurements",
+          snapShift: "Snap with Shift", showAngle: "Show angle", showAspect: "Show aspect ratio", clearAll: "Clear all",
+          color: "カラー", pick: "Pick", copyHex: "Copy HEX", copyRgb: "Copy RGB", copyHsl: "Copy HSL", copyHsv: "Copy HSV",
+          copyOklch: "Copy OKLCH", setFg: "Set FG", setBg: "Set BG", format: "Format", autoCopy: "Auto copy on click",
+          history: "History", clearHistory: "Clear history", contrast: "コントラスト", swap: "Swap", foreground: "Foreground",
+          background: "Background", copyResult: "Copy result", templateSection: "選択中レイヤー設定", templateEditor: "テンプレート (選択中レイヤー)",
+          direction: "向き / 反転", topLeft: "左上", topRight: "右上", bottomLeft: "左下", bottomRight: "右下",
+          spiralMode: "表示モード", orientation: "向き", landscape: "横長", portrait: "縦長", placement: "配置", center: "中央",
+          divisions: "分割数 (方眼)", vanishingX: "消失点 X", horizonY: "水平線 Y", leftVanishingX: "左消失点 X",
+          rightVanishingX: "右消失点 X", columns: "カラム", rows: "行", sns: "SNS", opacity: "透明度", lineColor: "線色",
+          lineWidth: "線幅", lineStyle: "線種", solid: "実線", dashed: "破線", customTemplate: "カスタムテンプレート",
+          validate: "検証", sampleJson: "サンプルJSON", sampleLoaded: "サンプルJSONを読み込みました",
+          json: "JSON", hotkeys: "ホットキー", apply: "適用", enabled: "有効", toggleOverlay: "表示切替",
+          toggleClick: "クリック透過切替", temporaryOverlay: "一時表示", showControl: "パネル表示", generalSettings: "一般設定",
+          theme: "テーマ", language: "言語", diagnostics: "診断", noPreset: "プリセットなし", noCustom: "カスタムなし",
+          savedMonitor: "保存済みモニター", noMonitor: "モニター情報なし", noHistory: "No history", noColor: "No color",
+          unset: "未設定", ready: "準備完了", updated: "更新しました", settingsApplied: "一般設定を更新しました",
+          generalSettingsError: "一般設定エラー: ", foldPreset: "プリセットを折りたたむ", foldBounds: "表示先 / サイズを折りたたむ",
+          foldTemplate: "選択中レイヤー設定を折りたたむ", foldCustom: "カスタムテンプレートを折りたたむ",
+          countConcentric: "同心円数", countRays: "本数", countDensity: "密度", count: "数",
+          pressShortcut: "キーを押してください", changeShortcut: "ショートカットキーを変更", shortcutHelp: "Esc でキャンセル、Backspace でクリア",
+          clickToChange: "クリックして変更",
+        },
+        en: {
+          title: "Composition Overlay — Control",
+          collapse: "Collapse", expand: "Expand",
+          overlayVisible: "Overlay", clickThrough: "Click-through",
+          clickThroughHint: "When click-through is ON, you can operate apps underneath the overlay.",
+          tabTemplates: "Templates", tabTools: "Tools", tabSettings: "Settings",
+          presets: "Presets", save: "Save", name: "Name", list: "List", load: "Load", rename: "Rename", delete: "Delete",
+          exportJson: "Export JSON", importJson: "Import JSON",
+          bounds: "Display / Size", refresh: "Refresh", monitor: "Monitor", fit: "Fit", resolutionPreset: "Resolution preset",
+          x: "X", y: "Y", width: "Width", height: "Height", lockAspect: "Lock aspect ratio", showBoundsFrame: "Show bounds frame",
+          aspectW: "Aspect W", aspectH: "Aspect H", layers: "Layers", add: "+ Add",
+          imageOverlay: "Image Overlay", measureTool: "Measure Tool", mode: "Mode", start: "Start", stop: "Stop", keepMeasurements: "Keep measurements",
+          snapShift: "Snap with Shift", showAngle: "Show angle", showAspect: "Show aspect ratio", clearAll: "Clear all",
+          color: "Color", pick: "Pick", copyHex: "Copy HEX", copyRgb: "Copy RGB", copyHsl: "Copy HSL", copyHsv: "Copy HSV",
+          copyOklch: "Copy OKLCH", setFg: "Set FG", setBg: "Set BG", format: "Format", autoCopy: "Auto copy on click",
+          history: "History", clearHistory: "Clear history", contrast: "Contrast", swap: "Swap", foreground: "Foreground",
+          background: "Background", copyResult: "Copy result", templateSection: "Selected Layer Settings", templateEditor: "Template (selected layer)",
+          direction: "Direction / Flip", topLeft: "Top left", topRight: "Top right", bottomLeft: "Bottom left", bottomRight: "Bottom right",
+          spiralMode: "Display mode", orientation: "Orientation", landscape: "Landscape", portrait: "Portrait", placement: "Placement", center: "Center",
+          divisions: "Divisions (grid)", vanishingX: "Vanishing X", horizonY: "Horizon Y", leftVanishingX: "Left vanishing X",
+          rightVanishingX: "Right vanishing X", columns: "Columns", rows: "Rows", sns: "SNS", opacity: "Opacity", lineColor: "Line color",
+          lineWidth: "Line width", lineStyle: "Line style", solid: "Solid", dashed: "Dashed", customTemplate: "Custom Template",
+          validate: "Validate", sampleJson: "Sample JSON", sampleLoaded: "Sample JSON loaded",
+          json: "JSON", hotkeys: "Hotkeys", apply: "Apply", enabled: "Enabled", toggleOverlay: "Toggle overlay",
+          toggleClick: "Toggle click-through", temporaryOverlay: "Temporary overlay", showControl: "Show control panel", generalSettings: "General Settings",
+          theme: "Theme", language: "Language", diagnostics: "Diagnostics", noPreset: "No presets", noCustom: "No custom templates",
+          savedMonitor: "Saved monitor", noMonitor: "No monitor information", noHistory: "No history", noColor: "No color",
+          unset: "Unset", ready: "Ready", updated: "Updated", settingsApplied: "Settings updated",
+          generalSettingsError: "General settings error: ", foldPreset: "Collapse presets", foldBounds: "Collapse display / size",
+          foldTemplate: "Collapse selected layer settings", foldCustom: "Collapse custom template",
+          countConcentric: "Circle count", countRays: "Ray count", countDensity: "Density", count: "Count",
+          pressShortcut: "Press shortcut keys", changeShortcut: "Change shortcut", shortcutHelp: "Esc to cancel, Backspace to clear",
+          clickToChange: "Click to change",
+        },
+      };
+      const CATEGORY_LABELS = {
+        ja: { basic: "基本", ratio: "比率", grid: "グリッド", frame: "フレーム", perspective: "パース", ui: "UI", manga: "漫画", social: "SNS", custom: "カスタム" },
+        en: { basic: "Basic", ratio: "Ratio", grid: "Grid", frame: "Frame", perspective: "Perspective", ui: "UI", manga: "Manga", social: "Social", custom: "Custom" },
+      };
+      const TEMPLATE_LABELS_EN = {
+        "rule-of-thirds": "Rule of Thirds", "center-cross": "Center Cross", quarters: "Quarters", diagonals: "Diagonals",
+        "x-composition": "X Composition", grid: "Grid", "triangle-composition": "Triangle Composition",
+        "circle-composition": "Circle Composition", "ellipse-composition": "Ellipse Composition",
+        "concentric-circles": "Concentric Circles", "radial-rays": "Radial Rays", "golden-ratio": "Golden Ratio",
+        "golden-spiral": "Golden Spiral", "silver-ratio": "Silver Ratio", "frame-16-9": "16:9 Frame",
+        "frame-4-3": "4:3 Frame", "frame-1-1": "1:1 Frame", "one-point-perspective": "One-point Perspective",
+        "two-point-perspective": "Two-point Perspective", "isometric-grid": "Isometric Grid", "ui-grid": "UI Grid",
+        "twelve-columns": "12 Columns", "manga-guide": "Manga Guide", "sns-safe-area": "SNS Safe Area",
+      };
+      const DEFAULT_TEMPLATE_ID = "rule-of-thirds";
+      const DEFAULT_TEMPLATE_OPACITY = 0.3;
+      const DEFAULT_LINE_COLOR = "#3BA7FF";
+      const tr = (key) => (UI_TEXT[currentLanguage] && UI_TEXT[currentLanguage][key]) || UI_TEXT.ja[key] || key;
+      const normalizeLanguage = (language) => String(language || "").toLowerCase().startsWith("en") ? "en" : "ja";
+      const categoryLabel = (category) => (CATEGORY_LABELS[currentLanguage] && CATEGORY_LABELS[currentLanguage][category]) || category;
+      const localizedTemplateName = (template) => currentLanguage === "en" ? (TEMPLATE_LABELS_EN[template.id] || template.name) : template.name;
+      function setText(selector, key) {
+        const element = document.querySelector(selector);
+        if (element) element.textContent = tr(key);
+      }
+      function setOptionText(selectId, value, key) {
+        const option = document.querySelector("#" + selectId + " option[value='" + value + "']");
+        if (option) option.textContent = tr(key);
+      }
+      function setCheckboxLabel(inputId, key) {
+        const input = $(inputId);
+        if (!input || !input.parentElement) return;
+        const text = tr(key);
+        input.parentElement.childNodes.forEach((node) => {
+          if (node.nodeType === Node.TEXT_NODE) node.textContent = " " + text;
+        });
+      }
+      function setButtonHint(button, key) {
+        if (!button) return;
+        const folded = button.getAttribute("aria-expanded") === "false";
+        const label = folded ? tr("expand") : tr(key);
+        button.setAttribute("aria-label", label);
+        button.setAttribute("title", label);
+      }
+      const TEMPLATE_DEFAULT_PARAMS = {
+        "golden-spiral": { direction: "top-left", aspectMode: "stretch", placement: "center", orientation: "landscape" },
+        grid: { divisions: 8 },
+        "concentric-circles": { count: 4 },
+        "radial-rays": { rays: 12 },
+        "isometric-grid": { divisions: 8 },
+        "ui-grid": { columns: 8, rows: 6 },
+        "designer-grid": { unit: 8, subdivision: 1, majorEvery: 5, originX: 0, originY: 0 },
+        "column-grid": {
+          columns: 12,
+          gutter: 24,
+          marginLeft: 0,
+          marginRight: 0,
+          maxContentWidth: 1200,
+          alignment: "center",
+          showColumnFill: true,
+          showColumnLines: true,
+          showGutters: false,
+        },
+        "one-point-perspective": { vanishX: 0.5, horizonY: 0.42, divisions: 8 },
+        "two-point-perspective": { leftVanishX: 0.08, rightVanishX: 0.92, horizonY: 0.42 },
+        "sns-safe-area": { profile: "instagram-square" },
+        "safe-area": {
+          preset: "youtube-thumbnail",
+          safeMargin: 5,
+          safeMarginType: "percent",
+          titleSafe: 90,
+          actionSafe: 95,
+          dimOutside: true,
+          showCenter: true,
+          fitMode: "contain",
+          anchor: "center",
+        },
+      };
+      const CUSTOM_TEMPLATE_SAMPLES = [
+        {
+          id: "safe-title-box",
+          label: { ja: "セーフタイトル枠", en: "Safe title box" },
+          payload: {
+            name: "Safe title box",
+            primitives: [
+              { type: "rect", x: 0.1, y: 0.12, width: 0.8, height: 0.76, style: "primary" },
+              { type: "rect", x: 0.18, y: 0.2, width: 0.64, height: 0.6, style: "secondary" },
+              { type: "line", from: [0.5, 0.12], to: [0.5, 0.88], style: "accent" },
+              { type: "line", from: [0.1, 0.5], to: [0.9, 0.5], style: "accent" },
+            ],
+          },
+        },
+        {
+          id: "center-cross-thirds",
+          label: { ja: "中央十字 + 三分割", en: "Center cross + thirds" },
+          payload: {
+            name: "Center cross + thirds",
+            primitives: [
+              { type: "line", from: [0.3333, 0.0], to: [0.3333, 1.0], style: "secondary" },
+              { type: "line", from: [0.6667, 0.0], to: [0.6667, 1.0], style: "secondary" },
+              { type: "line", from: [0.0, 0.3333], to: [1.0, 0.3333], style: "secondary" },
+              { type: "line", from: [0.0, 0.6667], to: [1.0, 0.6667], style: "secondary" },
+              { type: "line", from: [0.5, 0.0], to: [0.5, 1.0], style: "primary" },
+              { type: "line", from: [0.0, 0.5], to: [1.0, 0.5], style: "primary" },
+              { type: "pointMarker", at: [0.5, 0.5], style: "accent" },
+            ],
+          },
+        },
+        {
+          id: "diagonal-focus-diamond",
+          label: { ja: "対角線フォーカス菱形", en: "Diagonal focus diamond" },
+          payload: {
+            name: "Diagonal focus diamond",
+            primitives: [
+              { type: "line", from: [0.0, 0.0], to: [1.0, 1.0], style: "secondary" },
+              { type: "line", from: [1.0, 0.0], to: [0.0, 1.0], style: "secondary" },
+              { type: "polyline", points: [[0.5, 0.16], [0.84, 0.5], [0.5, 0.84], [0.16, 0.5], [0.5, 0.16]], style: "primary" },
+              { type: "circle", center: [0.5, 0.5], radius: 0.18, style: "accent" },
+            ],
+          },
+        },
+        {
+          id: "portrait-safe-area",
+          label: { ja: "縦長セーフエリア", en: "Portrait safe area" },
+          payload: {
+            name: "Portrait safe area",
+            primitives: [
+              { type: "rect", x: 0.12, y: 0.08, width: 0.76, height: 0.74, style: "primary" },
+              { type: "rect", x: 0.18, y: 0.18, width: 0.64, height: 0.54, style: "secondary" },
+              { type: "line", from: [0.0, 0.12], to: [1.0, 0.12], style: "accent" },
+              { type: "line", from: [0.0, 0.82], to: [1.0, 0.82], style: "accent" },
+              { type: "ellipse", center: [0.5, 0.45], rx: 0.26, ry: 0.18, style: "secondary" },
+            ],
+          },
+        },
+      ];
+      const COLUMN_PRESETS = {
+        "web-1200-24": { columns: 12, maxContentWidth: 1200, gutter: 24, alignment: "center" },
+        "web-1140-30": { columns: 12, maxContentWidth: 1140, gutter: 30, alignment: "center" },
+        "tablet-8-24": { columns: 8, maxContentWidth: 768, gutter: 24, alignment: "center" },
+        "mobile-4-16": { columns: 4, maxContentWidth: 390, gutter: 16, alignment: "center" },
+        "editorial-6-20": { columns: 6, maxContentWidth: 960, gutter: 20, alignment: "center" },
+      };
+      const DIRECTION_DEFAULT_PARAMS = { direction: "top-left" };
+      const DIRECTION_TEMPLATE_IDS = new Set([
+        "golden-spiral",
+        "triangle-composition",
+        "one-point-perspective",
+        "two-point-perspective",
+        "manga-guide",
+        "sns-safe-area",
+      ]);
+      const COUNT_PARAMS = {
+        "concentric-circles": { key: "count", labelKey: "countConcentric", min: 2, max: 12, fallback: 4 },
+        "radial-rays": { key: "rays", labelKey: "countRays", min: 4, max: 64, fallback: 12 },
+        "isometric-grid": { key: "divisions", labelKey: "countDensity", min: 4, max: 32, fallback: 8 },
+      };
+
+      async function invoke(cmd, args) {
+        const t = window.__TAURI__;
+        if (t && t.core && typeof t.core.invoke === "function") {
+          try { return await t.core.invoke(cmd, args); } catch (e) { setStatus("invoke 失敗: " + e); throw e; }
+        }
+        return null;
+      }
+
+      function canInvokeTauri() {
+        const t = window.__TAURI__;
+        return Boolean(t && t.core && typeof t.core.invoke === "function");
+      }
+
+      let state = null;
+      let overlay = null;
+      let active = 0;
+      let imageActive = 0;
+      let activeControlTab = "templates";
+      let templates = [];
+      let presets = [];
+      let customTemplates = [];
+      let monitors = [];
+      let boundsApplyTimer = null;
+      let hotkeyRegistrationWarnings = [];
+      let activeHotkeyInputId = null;
+      const BOUNDS_APPLY_DEBOUNCE_MS = 350;
+      const RESOLUTION_PRESETS = [
+        [1280, 720],
+        [1366, 768],
+        [1600, 900],
+        [1920, 1080],
+        [1920, 1200],
+        [2560, 1440],
+        [3440, 1440],
+        [3840, 2160],
+        [1080, 1920],
+      ];
+      const HOTKEY_FIELDS = [
+        { inputId: "hkToggleOverlay", recorderId: "hkToggleOverlayRecorder", key: "toggleOverlay", labelKey: "toggleOverlay" },
+        { inputId: "hkToggleClick", recorderId: "hkToggleClickRecorder", key: "toggleClickThrough", labelKey: "toggleClick" },
+        { inputId: "hkTemporary", recorderId: "hkTemporaryRecorder", key: "temporaryOverlay", labelKey: "temporaryOverlay" },
+        { inputId: "hkShowControl", recorderId: "hkShowControlRecorder", key: "showControlPanel", labelKey: "showControl" },
+      ];
+      const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
+      const nameOf = (id) => {
+        const template = templates.find((t) => t.id === id);
+        return template ? localizedTemplateName(template) : id;
+      };
+
+      function setActiveTab(tab) {
+        activeControlTab = tab === "tools" || tab === "settings" ? tab : "templates";
+        document.querySelectorAll("[data-tab-target]").forEach((button) => {
+          const selected = button.dataset.tabTarget === activeControlTab;
+          button.classList.toggle("active", selected);
+          button.setAttribute("aria-selected", selected ? "true" : "false");
+        });
+        document.querySelectorAll("[data-tab-section]").forEach((element) => {
+          element.classList.toggle("tab-hidden", element.dataset.tabSection !== activeControlTab);
+        });
+      }
+
+      function setSectionFolded(name, folded) {
+        const section = document.querySelector('[data-foldable-section="' + name + '"]');
+        const button = document.querySelector('[data-section-toggle="' + name + '"]');
+        if (!section || !button) return;
+        section.classList.toggle("folded", folded);
+        button.setAttribute("aria-expanded", folded ? "false" : "true");
+        const label = folded ? tr("expand") : tr("collapse");
+        button.setAttribute("aria-label", label);
+        button.setAttribute("title", label);
+      }
+
+      function toggleSectionFold(name) {
+        const section = document.querySelector('[data-foldable-section="' + name + '"]');
+        if (!section) return;
+        setSectionFolded(name, !section.classList.contains("folded"));
+      }
+
+      function applyLanguage(language) {
+        currentLanguage = normalizeLanguage(language);
+        document.documentElement.lang = currentLanguage;
+        document.title = tr("title");
+
+        const toggleLabels = document.querySelectorAll("body > .section .toggle span");
+        if (toggleLabels[0]) toggleLabels[0].textContent = tr("overlayVisible");
+        if (toggleLabels[1]) toggleLabels[1].textContent = tr("clickThrough");
+        setText("#ctHint", "clickThroughHint");
+        setText("#tabTemplates", "tabTemplates");
+        setText("#tabTools", "tabTools");
+        setText("#tabSettings", "tabSettings");
+
+        setText('[data-foldable-section="presets"] .section-title', "presets");
+        setText("#savePreset", "save");
+        setText('label[for="presetName"]', "name");
+        setText('label[for="presetList"]', "list");
+        setText("#loadPreset", "load");
+        setText("#renamePreset", "rename");
+        setText("#deletePreset", "delete");
+        setText("#exportPreset", "exportJson");
+        setText("#importPreset", "importJson");
+
+        setText('[data-foldable-section="bounds"] .section-title', "bounds");
+        setText("#refreshMonitors", "refresh");
+        setText('label[for="monitorList"]', "monitor");
+        setText("#fitMonitor", "fit");
+        setOptionText("resolutionPreset", "", "resolutionPreset");
+        setText('label[for="boundX"]', "x");
+        setText('label[for="boundY"]', "y");
+        setText('label[for="boundW"]', "width");
+        setText('label[for="boundH"]', "height");
+        setCheckboxLabel("lockAspect", "lockAspect");
+        setCheckboxLabel("boundsFrameVisible", "showBoundsFrame");
+        setText('label[for="aspectW"]', "aspectW");
+        setText('label[for="aspectH"]', "aspectH");
+
+        const templateSections = document.querySelectorAll('[data-tab-section="templates"] > .section-head > span');
+        templateSections.forEach((element) => {
+          if (element.textContent.includes("レイヤー") || element.textContent === "Layers") element.textContent = tr("layers");
+          if (element.textContent.includes("画像") || element.textContent === "Image Overlay") element.textContent = tr("imageOverlay");
+        });
+        setText("#addLayer", "add");
+
+        setText('[data-tab-section="tools"] .section-head span', "measureTool");
+        setText("#measureStart", isMeasureActive() ? "stop" : "start");
+        setText('label[for="measureMode"]', "mode");
+        setCheckboxLabel("measureKeep", "keepMeasurements");
+        setCheckboxLabel("measureSnap", "snapShift");
+        setCheckboxLabel("measureShowAngle", "showAngle");
+        setCheckboxLabel("measureShowAspect", "showAspect");
+        setText("#measureClear", "clearAll");
+        const toolHeads = document.querySelectorAll('[data-tab-section="tools"] .section-head span');
+        if (toolHeads[1]) toolHeads[1].textContent = tr("color");
+        if (toolHeads[2]) toolHeads[2].textContent = tr("contrast");
+        setText("#eyedropperStart", isEyedropperActive() ? "Stop" : "pick");
+        setText("#copyHex", "copyHex");
+        setText("#copyRgb", "copyRgb");
+        setText("#copyHsl", "copyHsl");
+        setText("#copyHsv", "copyHsv");
+        setText("#copyOklch", "copyOklch");
+        setText("#setForegroundFromPick", "setFg");
+        setText("#setBackgroundFromPick", "setBg");
+        setText('label[for="eyedropperFormat"]', "format");
+        setCheckboxLabel("eyedropperAutoCopy", "autoCopy");
+        setText('label[for="colorHistoryList"]', "history");
+        setText("#clearColorHistory", "clearHistory");
+        setText("#swapContrastColors", "swap");
+        setText('label[for="contrastForeground"]', "foreground");
+        setText('label[for="contrastBackground"]', "background");
+        setText("#copyContrastResult", "copyResult");
+
+        setText('[data-foldable-section="template-editor"] .section-title', "templateSection");
+        setText('label[for="template"]', "templateEditor");
+        setText('label[for="direction"]', "direction");
+        setOptionText("direction", "top-left", "topLeft");
+        setOptionText("direction", "top-right", "topRight");
+        setOptionText("direction", "bottom-left", "bottomLeft");
+        setOptionText("direction", "bottom-right", "bottomRight");
+        setText('label[for="spiralAspectMode"]', "spiralMode");
+        setText('label[for="spiralOrientation"]', "orientation");
+        setOptionText("spiralOrientation", "landscape", "landscape");
+        setOptionText("spiralOrientation", "portrait", "portrait");
+        setText('label[for="spiralPlacement"]', "placement");
+        setOptionText("spiralPlacement", "center", "center");
+        setOptionText("spiralPlacement", "top-left", "topLeft");
+        setOptionText("spiralPlacement", "top-right", "topRight");
+        setOptionText("spiralPlacement", "bottom-left", "bottomLeft");
+        setOptionText("spiralPlacement", "bottom-right", "bottomRight");
+        setText('label[for="vanishX"]', "vanishingX");
+        setText('label[for="horizonY"]', "horizonY");
+        setText('label[for="leftVanishX"]', "leftVanishingX");
+        setText('label[for="rightVanishX"]', "rightVanishingX");
+        setText('label[for="uiColumns"]', "columns");
+        setText('label[for="uiRows"]', "rows");
+        setText('label[for="snsProfile"]', "sns");
+        const divisionsLabel = document.querySelector('label[for="divisions"]');
+        if (divisionsLabel) divisionsLabel.firstChild.textContent = tr("divisions") + ": ";
+        const opacityLabel = document.querySelector('label[for="opacity"]');
+        if (opacityLabel) opacityLabel.firstChild.textContent = tr("opacity") + " (";
+        setText('label[for="color"]', "lineColor");
+        setText('label[for="width"]', "lineWidth");
+        setText('label[for="dash"]', "lineStyle");
+        setOptionText("dash", "solid", "solid");
+        setOptionText("dash", "dashed", "dashed");
+
+        setText('[data-foldable-section="custom-template"] .section-title', "customTemplate");
+        setText("#saveCustomTemplate", "save");
+        setText('label[for="customTemplateName"]', "name");
+        setText('label[for="customTemplateList"]', "list");
+        setText("#loadCustomTemplate", "load");
+        setText("#validateCustomTemplate", "validate");
+        setText("#deleteCustomTemplate", "delete");
+        setText("#exportCustomTemplate", "exportJson");
+        setText("#importCustomTemplate", "importJson");
+        renderCustomTemplateSamples();
+        setText('label[for="customTemplateJson"]', "json");
+
+        const settingsHeads = document.querySelectorAll('[data-tab-section="settings"] .section-head span');
+        if (settingsHeads[0]) settingsHeads[0].textContent = tr("hotkeys");
+        if (settingsHeads[1]) settingsHeads[1].textContent = tr("generalSettings");
+        setCheckboxLabel("hotkeysEnabled", "enabled");
+        setText('label[for="hkToggleOverlayRecorder"]', "toggleOverlay");
+        setText('label[for="hkToggleClickRecorder"]', "toggleClick");
+        setText('label[for="hkTemporaryRecorder"]', "temporaryOverlay");
+        setText('label[for="hkShowControlRecorder"]', "showControl");
+        setText('label[for="themeSetting"]', "theme");
+        setText('label[for="languageSetting"]', "language");
+        setText("#runDiagnostics", "diagnostics");
+
+        setButtonHint($("collapsePanel"), "collapse");
+        setButtonHint(document.querySelector('[data-section-toggle="presets"]'), "foldPreset");
+        setButtonHint(document.querySelector('[data-section-toggle="bounds"]'), "foldBounds");
+        setButtonHint(document.querySelector('[data-section-toggle="template-editor"]'), "foldTemplate");
+        setButtonHint(document.querySelector('[data-section-toggle="custom-template"]'), "foldCustom");
+      }
+
+      function activeOverlay(s) {
+        return s.overlays.find((o) => o.id === s.activeOverlayId) || s.overlays[0];
+      }
+
+      function normalizedOverlayMode(o) {
+        const mode = o && o.mode;
+        if (mode === "view" || mode === "edit" || mode === "tool") return mode;
+        return o && o.clickThrough === false ? "edit" : "view";
+      }
+
+      function ensureDesignerState(o) {
+        if (!o) return;
+        o.mode = normalizedOverlayMode(o);
+        o.imageLayers = o.imageLayers || [];
+        o.toolState = o.toolState || {};
+        o.toolState.measure = o.toolState.measure || { mode: "line", measurements: [] };
+        o.toolState.measure.mode = o.toolState.measure.mode === "rect" ? "rect" : "line";
+        o.toolState.measure.keepMeasurements = Boolean(o.toolState.measure.keepMeasurements);
+        o.toolState.measure.snap = o.toolState.measure.snap !== false;
+        o.toolState.measure.showAngle = o.toolState.measure.showAngle !== false;
+        o.toolState.measure.showAspectRatio = o.toolState.measure.showAspectRatio !== false;
+        o.toolState.measure.measurements = o.toolState.measure.measurements || [];
+        o.toolState.eyedropper = o.toolState.eyedropper || { currentColor: null, history: [] };
+        o.toolState.eyedropper.history = o.toolState.eyedropper.history || [];
+        o.toolState.eyedropper.lastError = o.toolState.eyedropper.lastError || null;
+        if (!["hex", "rgb", "hsl", "hsv", "oklch"].includes(o.toolState.eyedropper.displayFormat)) {
+          o.toolState.eyedropper.displayFormat = "hex";
+        }
+        o.toolState.eyedropper.autoCopy = Boolean(o.toolState.eyedropper.autoCopy);
+        const loupeSize = Number(o.toolState.eyedropper.loupeSize);
+        o.toolState.eyedropper.loupeSize = [5, 7, 11, 15].includes(loupeSize) ? loupeSize : 7;
+        const loupeZoom = Number(o.toolState.eyedropper.loupeZoom);
+        o.toolState.eyedropper.loupeZoom = [5, 8, 12, 16].includes(loupeZoom) ? loupeZoom : 8;
+        o.toolState.contrastChecker = o.toolState.contrastChecker || {
+          foreground: "#FFFFFF",
+          background: "#000000",
+          contrastRatio: 21,
+        };
+      }
+
+      function defaultLayer() {
+        return {
+          templateId: DEFAULT_TEMPLATE_ID, visible: true, opacity: DEFAULT_TEMPLATE_OPACITY,
+          style: { lineColor: DEFAULT_LINE_COLOR, lineWidth: 1.5, lineStyle: "solid" }, params: {},
+        };
+      }
+
+      function defaultCustomTemplateJson() {
+        return JSON.stringify({
+          schemaVersion: 1,
+          name: "Safe title box",
+          primitives: [
+            { type: "rect", x: 0.1, y: 0.1, width: 0.8, height: 0.8, style: "primary" },
+            { type: "line", from: [0.1, 0.5], to: [0.9, 0.5], style: "secondary" },
+            { type: "pointMarker", at: [0.5, 0.5], style: "accent" },
+          ],
+        }, null, 2);
+      }
+
+      function ensureTemplateParams(layer) {
+        layer.params = layer.params || {};
+        const defaults = {
+          ...(supportsLayoutParams(layer) ? layoutDefaultParams(layer) : {}),
+          ...(supportsDirectionParam(layer) ? DIRECTION_DEFAULT_PARAMS : {}),
+          ...(TEMPLATE_DEFAULT_PARAMS[layer.templateId] || {}),
+        };
+        for (const key of Object.keys(defaults)) {
+          if (layer.params[key] == null) layer.params[key] = defaults[key];
+        }
+      }
+
+      function layoutDefaultParams(layer) {
+        return {
+          aspectMode: String(layer.templateId || "").startsWith("frame-") ? "preserve" : "stretch",
+          placement: "center",
+          orientation: "landscape",
+        };
+      }
+
+      function isCustomTemplateId(id) {
+        return Boolean(id && id.startsWith("custom-"));
+      }
+
+      function supportsLayoutParams(layer) {
+        return Boolean(layer && layer.templateId);
+      }
+
+      function supportsDirectionParam(layer) {
+        return Boolean(
+          layer &&
+          (DIRECTION_TEMPLATE_IDS.has(layer.templateId) || isCustomTemplateId(layer.templateId))
+        );
+      }
+
+      function numberParam(params, key, fallback) {
+        const value = parseFloat(params[key]);
+        return Number.isFinite(value) ? value : fallback;
+      }
+
+      function intParam(params, key, fallback) {
+        const value = parseInt(params[key], 10);
+        return Number.isFinite(value) ? value : fallback;
+      }
+
+      function boolParam(params, key, fallback) {
+        return params[key] == null ? fallback : Boolean(params[key]);
+      }
+
+      function activeLayer() {
+        return overlay && overlay.templateLayers ? overlay.templateLayers[active] : null;
+      }
+
+      function activeImageLayer() {
+        return overlay && overlay.imageLayers ? overlay.imageLayers[imageActive] : null;
+      }
+
+      function setLayerParam(key, value) {
+        const layer = activeLayer();
+        if (!layer) return;
+        layer.params = layer.params || {};
+        layer.params[key] = value;
+        applyAndPatch();
+      }
+
+      async function applyAndPatch() {
+        try {
+          ensureDesignerState(overlay);
+          const res = await fetch("/state", {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ overlays: [overlay] }),
+          });
+          if (res.ok) {
+            state = await res.json();
+            overlay = activeOverlay(state);
+            setStatus(tr("updated"));
+            await invoke("notify_overlay_refresh", {});
+          } else {
+            setStatus("更新エラー: " + res.status);
+          }
+        } catch (e) {
+          setStatus("通信エラー: " + e);
+        }
+      }
+
+      async function setOverlayMode(mode) {
+        ensureDesignerState(overlay);
+        try {
+          if (canInvokeTauri()) {
+            const next = await invoke("set_overlay_mode", { mode });
+            if (next) syncOverlayFromState(next);
+          } else {
+            if (mode === "tool") {
+              if (overlay.mode !== "tool") {
+                overlay.toolState.previousClickThrough = overlay.clickThrough;
+              }
+              overlay.clickThrough = false;
+            } else if (mode === "edit") {
+              overlay.clickThrough = false;
+              overlay.toolState.previousClickThrough = null;
+              overlay.toolState.activeTool = null;
+            } else {
+              overlay.clickThrough =
+                overlay.mode === "tool" && overlay.toolState.previousClickThrough != null
+                  ? Boolean(overlay.toolState.previousClickThrough)
+                  : true;
+              overlay.toolState.previousClickThrough = null;
+              overlay.toolState.activeTool = null;
+            }
+            overlay.mode = mode;
+            await applyAndPatch();
+          }
+          setStatus("操作モードを更新しました");
+        } catch (e) {
+          setStatus("操作モード更新エラー: " + e);
+          renderInteractionMode();
+        }
+      }
+
+      function renderLayerList() {
+        const ul = $("layerList");
+        ul.innerHTML = "";
+        overlay.templateLayers.forEach((layer, i) => {
+          const li = document.createElement("li");
+          li.className = "layer" + (i === active ? " active" : "");
+          const vis = document.createElement("button");
+          vis.textContent = layer.visible === false ? "○" : "●";
+          vis.title = "表示/非表示";
+          vis.addEventListener("click", (e) => {
+            e.stopPropagation();
+            layer.visible = layer.visible === false ? true : false;
+            renderLayerList();
+            applyAndPatch();
+          });
+          const name = document.createElement("span");
+          name.className = "name";
+          name.textContent = nameOf(layer.templateId);
+          name.title = name.textContent;
+          const del = document.createElement("button");
+          del.textContent = "×";
+          del.title = "削除";
+          del.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (overlay.templateLayers.length <= 1) { setStatus("最後のレイヤーは削除できません"); return; }
+            overlay.templateLayers.splice(i, 1);
+            if (active >= overlay.templateLayers.length) active = overlay.templateLayers.length - 1;
+            renderAll();
+            applyAndPatch();
+          });
+          li.append(vis, name, del);
+          li.addEventListener("click", () => { active = i; renderAll(); });
+          ul.appendChild(li);
+        });
+      }
+
+      function renderEditor() {
+        const layer = overlay.templateLayers[active];
+        ensureTemplateParams(layer);
+        $("template").value = layer.templateId;
+        $("opacity").value = layer.opacity;
+        const opacityLabel = document.querySelector('label[for="opacity"]');
+        if (opacityLabel) opacityLabel.firstChild.textContent = tr("opacity") + " (";
+        $("opacityVal").textContent = layer.opacity;
+        $("color").value = layer.style.lineColor;
+        $("width").value = layer.style.lineWidth;
+        $("dash").value = layer.style.lineStyle;
+
+        const p = layer.params || {};
+        const hasLayout = supportsLayoutParams(layer);
+        const hasDirection = supportsDirectionParam(layer);
+        const isGrid = layer.templateId === "grid";
+        const countCfg = COUNT_PARAMS[layer.templateId];
+        const isOnePoint = layer.templateId === "one-point-perspective";
+        const isTwoPoint = layer.templateId === "two-point-perspective";
+        const isUiGrid = layer.templateId === "ui-grid";
+        const isSns = layer.templateId === "sns-safe-area";
+        const isDesignerGrid = layer.templateId === "designer-grid";
+        const isColumnGrid = layer.templateId === "column-grid";
+        const isSafeArea = layer.templateId === "safe-area";
+        $("fldDirection").hidden = !hasDirection;
+        $("fldSpiralAspect").hidden = !hasLayout;
+        $("fldSpiralPlacement").hidden = !hasLayout;
+        $("fldDivisions").hidden = !isGrid;
+        $("fldCount").hidden = !countCfg;
+        $("fldOnePoint").hidden = !isOnePoint;
+        $("fldTwoPoint").hidden = !isTwoPoint;
+        $("fldUiGrid").hidden = !isUiGrid;
+        $("fldSnsProfile").hidden = !isSns;
+        $("fldDesignerGrid").hidden = !isDesignerGrid;
+        $("fldColumnGrid").hidden = !isColumnGrid;
+        $("fldSafeArea").hidden = !isSafeArea;
+        if (hasDirection) {
+          $("direction").value = p.direction || "top-left";
+        }
+        if (hasLayout) {
+          $("spiralAspectMode").value = p.aspectMode || "stretch";
+          $("spiralPlacement").value = p.placement || "center";
+          $("spiralOrientation").value = p.orientation || "landscape";
+        }
+        if (isGrid) {
+          const d = p.divisions || 8;
+          $("divisions").value = d;
+          const divisionsLabel = document.querySelector('label[for="divisions"]');
+          if (divisionsLabel) divisionsLabel.firstChild.textContent = tr("divisions") + ": ";
+          $("divisionsVal").textContent = d;
+        }
+        if (countCfg) {
+          const value = intParam(p, countCfg.key, countCfg.fallback);
+          $("countParam").min = countCfg.min;
+          $("countParam").max = countCfg.max;
+          $("countParam").value = value;
+          $("countParamLabel").textContent = tr(countCfg.labelKey || "count");
+          $("countParamVal").textContent = value;
+        }
+        if (isOnePoint) {
+          $("vanishX").value = numberParam(p, "vanishX", 0.5);
+          $("horizonY").value = numberParam(p, "horizonY", 0.42);
+        }
+        if (isTwoPoint) {
+          $("leftVanishX").value = numberParam(p, "leftVanishX", 0.08);
+          $("rightVanishX").value = numberParam(p, "rightVanishX", 0.92);
+          $("twoHorizonY").value = numberParam(p, "horizonY", 0.42);
+        }
+        if (isUiGrid) {
+          $("uiColumns").value = intParam(p, "columns", 8);
+          $("uiRows").value = intParam(p, "rows", 6);
+        }
+        if (isSns) $("snsProfile").value = p.profile || "instagram-square";
+        if (isDesignerGrid) {
+          $("designerGridUnit").value = numberParam(p, "unit", 8);
+          $("designerGridMajor").value = intParam(p, "majorEvery", 5);
+          $("designerGridOriginX").value = numberParam(p, "originX", 0);
+          $("designerGridOriginY").value = numberParam(p, "originY", 0);
+        }
+        if (isColumnGrid) {
+          $("columnPreset").value = "";
+          $("columnCount").value = intParam(p, "columns", 12);
+          $("columnGutter").value = numberParam(p, "gutter", 24);
+          $("columnMaxWidth").value = numberParam(p, "maxContentWidth", 1200);
+          $("columnAlignment").value = p.alignment || "center";
+          $("columnShowFill").checked = boolParam(p, "showColumnFill", true);
+          $("columnShowGutters").checked = boolParam(p, "showGutters", false);
+          const error = columnGridError(p);
+          $("columnGridError").hidden = !error;
+          $("columnGridError").textContent = error;
+        }
+        if (isSafeArea) {
+          $("safePreset").value = p.preset || "youtube-thumbnail";
+          $("safeMargin").value = numberParam(p, "safeMargin", 5);
+          $("safeFitMode").value = p.fitMode || "contain";
+          $("safeDimOutside").checked = boolParam(p, "dimOutside", true);
+          $("safeShowCenter").checked = boolParam(p, "showCenter", true);
+        }
+      }
+
+      function renderImageLayerList() {
+        const ul = $("imageLayerList");
+        ul.innerHTML = "";
+        const layers = overlay.imageLayers || [];
+        layers.forEach((layer, i) => {
+          const li = document.createElement("li");
+          li.className = "layer" + (i === imageActive ? " active" : "");
+          const vis = document.createElement("button");
+          vis.textContent = layer.visible === false ? "○" : "●";
+          vis.title = "表示/非表示";
+          vis.addEventListener("click", (e) => {
+            e.stopPropagation();
+            layer.visible = layer.visible === false ? true : false;
+            renderImageLayerList();
+            applyAndPatch();
+          });
+          const lock = document.createElement("button");
+          lock.textContent = layer.locked ? "L" : "-";
+          lock.title = "Lock";
+          lock.addEventListener("click", (e) => {
+            e.stopPropagation();
+            layer.locked = !layer.locked;
+            renderAll();
+            applyAndPatch();
+          });
+          const name = document.createElement("span");
+          name.className = "name";
+          name.textContent = layer.name || layer.id;
+          name.title = name.textContent;
+          const up = document.createElement("button");
+          up.textContent = "↑";
+          up.title = "Move up";
+          up.disabled = i === layers.length - 1;
+          up.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (i >= layers.length - 1) return;
+            [layers[i], layers[i + 1]] = [layers[i + 1], layers[i]];
+            imageActive = i + 1;
+            renderAll();
+            applyAndPatch();
+          });
+          const down = document.createElement("button");
+          down.textContent = "↓";
+          down.title = "Move down";
+          down.disabled = i === 0;
+          down.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (i <= 0) return;
+            [layers[i], layers[i - 1]] = [layers[i - 1], layers[i]];
+            imageActive = i - 1;
+            renderAll();
+            applyAndPatch();
+          });
+          const rename = document.createElement("button");
+          rename.textContent = "R";
+          rename.title = "Rename";
+          rename.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const next = prompt("画像レイヤー名", layer.name || "");
+            if (next == null || !next.trim()) return;
+            layer.name = next.trim();
+            renderAll();
+            applyAndPatch();
+          });
+          const del = document.createElement("button");
+          del.textContent = "×";
+          del.title = "Delete";
+          del.addEventListener("click", (e) => {
+            e.stopPropagation();
+            layers.splice(i, 1);
+            if (imageActive >= layers.length) imageActive = Math.max(0, layers.length - 1);
+            renderAll();
+            applyAndPatch();
+          });
+          li.append(vis, lock, name, up, down, rename, del);
+          li.addEventListener("click", () => { imageActive = i; renderAll(); });
+          ul.appendChild(li);
+        });
+      }
+
+      function renderImageEditor() {
+        const layer = activeImageLayer();
+        $("imageLayerEditor").hidden = !layer;
+        if (!layer) return;
+        layer.bounds = layer.bounds || { x: 0, y: 0, width: 100, height: 100 };
+        layer.transform = layer.transform || { rotation: 0, flipX: false, flipY: false };
+        $("imageX").value = Math.round(layer.bounds.x || 0);
+        $("imageY").value = Math.round(layer.bounds.y || 0);
+        $("imageW").value = Math.round(layer.bounds.width || 1);
+        $("imageH").value = Math.round(layer.bounds.height || 1);
+        $("imageOpacity").value = layer.opacity == null ? 0.5 : layer.opacity;
+        $("imageOpacityVal").textContent = $("imageOpacity").value;
+        $("imageRotation").value = layer.transform.rotation || 0;
+        $("imageLocked").checked = Boolean(layer.locked);
+        $("imageFlipX").checked = Boolean(layer.transform.flipX);
+        $("imageFlipY").checked = Boolean(layer.transform.flipY);
+        $("imageOriginalSize").disabled = !(layer.naturalWidth && layer.naturalHeight);
+      }
+
+      function imageFileExtension(file) {
+        const name = String((file && file.name) || "");
+        const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+        if (["png", "apng"].includes(ext)) return "png";
+        if (["jpg", "jpeg"].includes(ext)) return "jpg";
+        if (ext === "webp") return "webp";
+        const type = String((file && file.type) || "").toLowerCase();
+        if (type === "image/png" || type === "image/x-png" || type === "image/apng") return "png";
+        if (type === "image/jpeg" || type === "image/jpg" || type === "image/pjpeg") return "jpg";
+        if (type === "image/webp") return "webp";
+        return "";
+      }
+
+      function safeHeaderFileName(name) {
+        return String(name || "Image Overlay").replace(/[^\x20-\x7e]/g, "_").slice(0, 120);
+      }
+
+      function naturalImageSize(file) {
+        return new Promise((resolve) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve({ width: img.naturalWidth || 0, height: img.naturalHeight || 0 });
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve({ width: 0, height: 0 });
+          };
+          img.src = url;
+        });
+      }
+
+      async function uploadImageFile(file) {
+        if (!file) return;
+        const ext = imageFileExtension(file);
+        if (!ext) {
+          setStatus("PNG / JPEG / WebP を選択してください");
+          return;
+        }
+        const size = await naturalImageSize(file);
+        const res = await fetch("/overlays/" + encodeURIComponent(overlay.id) + "/image-layers/upload", {
+          method: "POST",
+          headers: {
+            "content-type": file.type || "application/octet-stream",
+            "x-file-extension": ext,
+            "x-file-name": safeHeaderFileName(file.name),
+            "x-image-width": String(size.width || ""),
+            "x-image-height": String(size.height || ""),
+          },
+          body: file,
+        });
+        if (!res.ok) throw new Error(await res.text());
+        syncOverlayFromState(await res.json());
+        imageActive = Math.max(0, (overlay.imageLayers || []).length - 1);
+        renderAll();
+        await invoke("notify_overlay_refresh", {});
+        setStatus("画像を追加しました");
+      }
+
+      function updateActiveImageFromInputs() {
+        const layer = activeImageLayer();
+        if (!layer || layer.locked) return false;
+        layer.bounds = {
+          x: parseFloat($("imageX").value) || 0,
+          y: parseFloat($("imageY").value) || 0,
+          width: Math.max(1, parseFloat($("imageW").value) || 1),
+          height: Math.max(1, parseFloat($("imageH").value) || 1),
+        };
+        layer.opacity = parseFloat($("imageOpacity").value) || 0.5;
+        layer.locked = $("imageLocked").checked;
+        layer.transform = layer.transform || {};
+        layer.transform.rotation = parseFloat($("imageRotation").value) || 0;
+        layer.transform.flipX = $("imageFlipX").checked;
+        layer.transform.flipY = $("imageFlipY").checked;
+        return true;
+      }
+
+      function overlaySizePx() {
+        const b = (overlay && overlay.bounds) || {};
+        return {
+          width: Math.max(1, Number(b.width) || window.innerWidth || 1920),
+          height: Math.max(1, Number(b.height) || window.innerHeight || 1080),
+        };
+      }
+
+      async function applyImageInputs() {
+        if (!updateActiveImageFromInputs()) {
+          renderImageEditor();
+          return;
+        }
+        $("imageOpacityVal").textContent = $("imageOpacity").value;
+        await applyAndPatch();
+      }
+
+      function setImageBounds(bounds) {
+        const layer = activeImageLayer();
+        if (!layer || layer.locked) return;
+        layer.bounds = bounds;
+        renderImageEditor();
+        applyAndPatch();
+      }
+
+      function imageAspect(layer) {
+        const w = layer.naturalWidth || (layer.bounds && layer.bounds.width) || 1;
+        const h = layer.naturalHeight || (layer.bounds && layer.bounds.height) || 1;
+        return Math.max(0.0001, w / h);
+      }
+
+      function fitImage(mode) {
+        const layer = activeImageLayer();
+        if (!layer || layer.locked) return;
+        const size = overlaySizePx();
+        const aspect = imageAspect(layer);
+        let width = layer.bounds.width;
+        let height = layer.bounds.height;
+        if (mode === "original" && layer.naturalWidth && layer.naturalHeight) {
+          width = layer.naturalWidth;
+          height = layer.naturalHeight;
+        } else if (mode === "fit-overlay") {
+          width = size.width;
+          height = size.height;
+        } else if (mode === "fit-width") {
+          width = size.width;
+          height = width / aspect;
+        } else if (mode === "fit-height") {
+          height = size.height;
+          width = height * aspect;
+        } else if (mode === "contain") {
+          const scale = Math.min(size.width / (layer.naturalWidth || width), size.height / (layer.naturalHeight || height));
+          width = (layer.naturalWidth || width) * scale;
+          height = (layer.naturalHeight || height) * scale;
+        }
+        setImageBounds({
+          x: Math.round((size.width - width) / 2),
+          y: Math.round((size.height - height) / 2),
+          width: Math.round(width),
+          height: Math.round(height),
+        });
+      }
+
+      function centerImage() {
+        const layer = activeImageLayer();
+        if (!layer || layer.locked) return;
+        const size = overlaySizePx();
+        setImageBounds({
+          x: Math.round((size.width - layer.bounds.width) / 2),
+          y: Math.round((size.height - layer.bounds.height) / 2),
+          width: layer.bounds.width,
+          height: layer.bounds.height,
+        });
+      }
+
+      function measureState() {
+        ensureDesignerState(overlay);
+        return overlay.toolState.measure;
+      }
+
+      function isMeasureActive() {
+        return Boolean(
+          overlay &&
+          overlay.mode === "tool" &&
+          overlay.toolState &&
+          overlay.toolState.activeTool === "measure"
+        );
+      }
+
+      function renderMeasureTool() {
+        const measure = measureState();
+        $("measureMode").value = measure.mode === "rect" ? "rect" : "line";
+        $("measureKeep").checked = Boolean(measure.keepMeasurements);
+        $("measureSnap").checked = measure.snap !== false;
+        $("measureShowAngle").checked = measure.showAngle !== false;
+        $("measureShowAspect").checked = measure.showAspectRatio !== false;
+        $("measureStart").textContent = isMeasureActive() ? tr("stop") : tr("start");
+      }
+
+      function updateMeasureSettingsFromInputs() {
+        const measure = measureState();
+        measure.mode = $("measureMode").value === "rect" ? "rect" : "line";
+        measure.keepMeasurements = $("measureKeep").checked;
+        measure.snap = $("measureSnap").checked;
+        measure.showAngle = $("measureShowAngle").checked;
+        measure.showAspectRatio = $("measureShowAspect").checked;
+      }
+
+      async function applyMeasureSettings() {
+        updateMeasureSettingsFromInputs();
+        renderMeasureTool();
+        await applyAndPatch();
+      }
+
+      async function startMeasureTool() {
+        updateMeasureSettingsFromInputs();
+        overlay.toolState.activeTool = "measure";
+        await applyAndPatch();
+        await setOverlayMode("tool");
+        renderMeasureTool();
+      }
+
+      async function stopMeasureTool() {
+        await setOverlayMode("view");
+        renderMeasureTool();
+      }
+
+      async function toggleMeasureTool() {
+        if (isMeasureActive()) {
+          await stopMeasureTool();
+        } else {
+          await startMeasureTool();
+        }
+      }
+
+      async function clearMeasurements() {
+        const measure = measureState();
+        measure.measurements = [];
+        renderMeasureTool();
+        await applyAndPatch();
+      }
+
+      function isEyedropperActive() {
+        return Boolean(
+          overlay &&
+          overlay.mode === "tool" &&
+          overlay.toolState &&
+          overlay.toolState.activeTool === "eyedropper"
+        );
+      }
+
+      function normalizeHex(value) {
+        const raw = String(value || "").trim().replace(/^#/, "");
+        if (/^[0-9a-fA-F]{3}$/.test(raw)) {
+          return "#" + raw.split("").map((c) => c + c).join("").toUpperCase();
+        }
+        if (/^[0-9a-fA-F]{6}$/.test(raw)) return "#" + raw.toUpperCase();
+        return null;
+      }
+
+      function parseHex(value) {
+        const hex = normalizeHex(value);
+        if (!hex) return null;
+        return {
+          r: parseInt(hex.slice(1, 3), 16),
+          g: parseInt(hex.slice(3, 5), 16),
+          b: parseInt(hex.slice(5, 7), 16),
+          a: 255,
+        };
+      }
+
+      function rgbToHex(rgb) {
+        const part = (value) => Math.max(0, Math.min(255, Math.round(value || 0))).toString(16).padStart(2, "0").toUpperCase();
+        return "#" + part(rgb.r) + part(rgb.g) + part(rgb.b);
+      }
+
+      function relativeLuminance(rgb) {
+        const channel = (value) => {
+          value = value / 255;
+          return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+      }
+
+      function contrastReport(foreground, background) {
+        const fg = parseHex(foreground);
+        const bg = parseHex(background);
+        if (!fg || !bg) return null;
+        const a = relativeLuminance(fg);
+        const b = relativeLuminance(bg);
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        return {
+          foreground: rgbToHex(fg),
+          background: rgbToHex(bg),
+          contrastRatio: Math.round(ratio * 100) / 100,
+          normalText: { aa: ratio >= 4.5, aaa: ratio >= 7 },
+          largeText: { aa: ratio >= 3, aaa: ratio >= 4.5 },
+          uiComponent: { aa: ratio >= 3, aaa: null },
+        };
+      }
+
+      function passText(value) {
+        return value ? "Pass" : "Fail";
+      }
+
+      function renderContrastPreview(report, foreground, background) {
+        const el = $("contrastPreview");
+        const fg = report ? report.foreground : normalizeHex(foreground);
+        const bg = report ? report.background : normalizeHex(background);
+        el.style.color = fg || "#FFFFFF";
+        el.style.background = bg || "#000000";
+        el.textContent = report
+          ? "Preview text / " + report.foreground + " on " + report.background
+          : "Invalid HEX";
+      }
+
+      function colorText(color, format) {
+        if (!color) return "";
+        if (format === "hex") return color.hex || rgbToHex(color.rgb || {});
+        if (format === "rgb") {
+          const c = color.rgb || {};
+          return "rgb(" + c.r + ", " + c.g + ", " + c.b + ")";
+        }
+        if (format === "hsl") {
+          const c = color.hsl || {};
+          return "hsl(" + c.h + ", " + c.s + "%, " + c.l + "%)";
+        }
+        if (format === "hsv") {
+          const c = color.hsv || {};
+          return "hsv(" + c.h + ", " + c.s + "%, " + c.v + "%)";
+        }
+        if (format === "oklch") {
+          const c = color.oklch || {};
+          if (c.l == null || c.c == null || c.h == null) return "";
+          return "oklch(" + c.l + "% " + c.c + " " + c.h + ")";
+        }
+        return "";
+      }
+
+      async function copyText(value, message) {
+        if (!value) return;
+        try {
+          await navigator.clipboard.writeText(value);
+          setStatus(message || "コピーしました");
+        } catch (e) {
+          setStatus("コピーエラー: " + e);
+        }
+      }
+
+      function renderContrastResult(report, foreground, background) {
+        const fgValue = foreground == null ? $("contrastForeground").value : foreground;
+        const bgValue = background == null ? $("contrastBackground").value : background;
+        renderContrastPreview(report, fgValue, bgValue);
+        const el = $("contrastResult");
+        if (!report) {
+          el.textContent = "Invalid HEX";
+          return;
+        }
+        el.innerHTML =
+          "<strong>" + report.contrastRatio.toFixed(2) + ":1</strong><br>" +
+          "Normal AA " + passText(report.normalText.aa) + " / AAA " + passText(report.normalText.aaa) + "<br>" +
+          "Large AA " + passText(report.largeText.aa) + " / AAA " + passText(report.largeText.aaa) + "<br>" +
+          "UI AA " + passText(report.uiComponent.aa);
+      }
+
+      function renderContrastFromInputs() {
+        const foreground = $("contrastForeground").value;
+        const background = $("contrastBackground").value;
+        renderContrastResult(contrastReport(foreground, background), foreground, background);
+      }
+
+      function renderColorHistory() {
+        const select = $("colorHistoryList");
+        const history = (overlay.toolState.eyedropper && overlay.toolState.eyedropper.history) || [];
+        select.innerHTML = "";
+        if (!history.length) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = tr("noHistory");
+          select.appendChild(opt);
+          return;
+        }
+        history.forEach((color, index) => {
+          const opt = document.createElement("option");
+          opt.value = String(index);
+          opt.textContent = color.hex + " / " + colorText(color, "rgb");
+          select.appendChild(opt);
+        });
+      }
+
+      function renderColorTools() {
+        ensureDesignerState(overlay);
+        const eyedropper = overlay.toolState.eyedropper;
+        const current = eyedropper.currentColor;
+        $("eyedropperError").hidden = !eyedropper.lastError;
+        $("eyedropperError").textContent = eyedropper.lastError || "";
+        const swatch = $("currentColorSwatch");
+        swatch.style.background = current ? current.hex : "#000000";
+        $("currentColorValues").innerHTML = current
+          ? [
+              colorText(current, "hex"),
+              colorText(current, "rgb"),
+              colorText(current, "hsl"),
+              colorText(current, "hsv"),
+              colorText(current, "oklch"),
+            ].join("<br>")
+          : tr("noColor");
+        $("eyedropperStart").textContent = isEyedropperActive() ? tr("stop") : tr("pick");
+        for (const id of ["copyHex", "copyRgb", "copyHsl", "copyHsv", "copyOklch", "setForegroundFromPick", "setBackgroundFromPick"]) {
+          $(id).disabled = !current;
+        }
+        $("copyOklch").disabled = !current || !current.oklch;
+        $("eyedropperFormat").value = eyedropper.displayFormat || "hex";
+        $("eyedropperAutoCopy").checked = Boolean(eyedropper.autoCopy);
+        $("eyedropperLoupeSize").value = String(eyedropper.loupeSize || 7);
+        $("eyedropperLoupeZoom").value = String(eyedropper.loupeZoom || 8);
+        renderColorHistory();
+
+        const checker = overlay.toolState.contrastChecker;
+        $("contrastForeground").value = checker.foreground || "#FFFFFF";
+        $("contrastBackground").value = checker.background || "#000000";
+        renderContrastFromInputs();
+      }
+
+      async function startEyedropperTool() {
+        ensureDesignerState(overlay);
+        $("eyedropperError").hidden = true;
+        overlay.toolState.eyedropper.lastError = null;
+        overlay.toolState.activeTool = "eyedropper";
+        await applyAndPatch();
+        await setOverlayMode("tool");
+        renderColorTools();
+      }
+
+      async function stopEyedropperTool() {
+        await setOverlayMode("view");
+        renderColorTools();
+      }
+
+      async function toggleEyedropperTool() {
+        if (isEyedropperActive()) {
+          await stopEyedropperTool();
+        } else {
+          await startEyedropperTool();
+        }
+      }
+
+      async function applyEyedropperSettings() {
+        const eyedropper = overlay.toolState.eyedropper;
+        eyedropper.displayFormat = $("eyedropperFormat").value;
+        eyedropper.autoCopy = $("eyedropperAutoCopy").checked;
+        eyedropper.loupeSize = parseInt($("eyedropperLoupeSize").value, 10) || 7;
+        eyedropper.loupeZoom = parseInt($("eyedropperLoupeZoom").value, 10) || 8;
+        renderColorTools();
+        await applyAndPatch();
+      }
+
+      async function setPickedAs(target) {
+        const color = overlay.toolState.eyedropper.currentColor;
+        if (!color) return;
+        overlay.toolState.contrastChecker[target] = color.hex;
+        const report = contrastReport(
+          overlay.toolState.contrastChecker.foreground,
+          overlay.toolState.contrastChecker.background
+        );
+        if (report) overlay.toolState.contrastChecker.contrastRatio = report.contrastRatio;
+        renderColorTools();
+        await applyAndPatch();
+      }
+
+      async function applyContrastInputs() {
+        const fgValue = $("contrastForeground").value;
+        const bgValue = $("contrastBackground").value;
+        const fg = normalizeHex(fgValue);
+        const bg = normalizeHex(bgValue);
+        const report = fg && bg ? contrastReport(fg, bg) : null;
+        renderContrastResult(report, fgValue, bgValue);
+        if (!report) return;
+        overlay.toolState.contrastChecker.foreground = report.foreground;
+        overlay.toolState.contrastChecker.background = report.background;
+        overlay.toolState.contrastChecker.contrastRatio = report.contrastRatio;
+        await applyAndPatch();
+      }
+
+      async function swapContrastColors() {
+        const checker = overlay.toolState.contrastChecker;
+        [checker.foreground, checker.background] = [checker.background, checker.foreground];
+        const report = contrastReport(checker.foreground, checker.background);
+        if (report) checker.contrastRatio = report.contrastRatio;
+        renderColorTools();
+        await applyAndPatch();
+      }
+
+      async function selectHistoryColor() {
+        const index = parseInt($("colorHistoryList").value, 10);
+        const history = overlay.toolState.eyedropper.history || [];
+        if (!Number.isFinite(index) || !history[index]) return;
+        overlay.toolState.eyedropper.currentColor = history[index];
+        renderColorTools();
+        await applyAndPatch();
+      }
+
+      async function clearColorHistory() {
+        overlay.toolState.eyedropper.history = [];
+        renderColorTools();
+        await applyAndPatch();
+      }
+
+      function renderAll() {
+        renderLayerList();
+        renderEditor();
+        renderImageLayerList();
+        renderImageEditor();
+        renderMeasureTool();
+        renderColorTools();
+        setActiveTab(activeControlTab);
+      }
+
+      function applyColumnPreset() {
+        const preset = COLUMN_PRESETS[$("columnPreset").value];
+        const layer = activeLayer();
+        if (!preset || !layer) return;
+        layer.params = {
+          ...(layer.params || {}),
+          ...preset,
+          marginLeft: 0,
+          marginRight: 0,
+          showColumnFill: true,
+          showColumnLines: true,
+        };
+        renderEditor();
+        applyAndPatch();
+      }
+
+      function columnGridError(params) {
+        const b = (overlay && overlay.bounds) || { width: 1920 };
+        const vw = Math.max(1, Number(b.width) || 1920);
+        const columns = Math.max(1, intParam(params, "columns", 12));
+        const gutter = Math.max(0, numberParam(params, "gutter", 24));
+        const marginLeft = Math.max(0, numberParam(params, "marginLeft", 0));
+        const marginRight = Math.max(0, numberParam(params, "marginRight", 0));
+        const maxContentWidth = Math.max(1, numberParam(params, "maxContentWidth", 1200));
+        const available = Math.max(0, vw - marginLeft - marginRight);
+        const contentWidth = Math.min(available, maxContentWidth);
+        const columnWidth = (contentWidth - gutter * (columns - 1)) / columns;
+        if (columnWidth <= 0 || contentWidth <= 0) {
+          return "カラム幅が 0px 以下です。Columns / Gutter / Max width を見直してください。";
+        }
+        return "";
+      }
+
+      function formatPresetTime(value) {
+        if (!value) return "";
+        const d = new Date(value * 1000);
+        if (Number.isNaN(d.getTime())) return "";
+        return " / " + d.toLocaleDateString();
+      }
+
+      function selectedPresetId() {
+        const value = $("presetList").value;
+        return value || null;
+      }
+
+      function renderPresetList(selectedId) {
+        const sel = $("presetList");
+        sel.innerHTML = "";
+        if (!presets.length) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = tr("noPreset");
+          sel.appendChild(opt);
+        } else {
+          for (const p of presets) {
+            const opt = document.createElement("option");
+            opt.value = p.id;
+            opt.textContent = p.name + " (" + p.templateCount + " layer" + (p.templateCount === 1 ? "" : "s") + ")" + formatPresetTime(p.updatedAt);
+            sel.appendChild(opt);
+          }
+          if (selectedId && presets.some((p) => p.id === selectedId)) sel.value = selectedId;
+        }
+        setPresetButtons();
+      }
+
+      function setPresetButtons() {
+        const hasSelection = Boolean(selectedPresetId());
+        for (const id of ["loadPreset", "renamePreset", "deletePreset", "exportPreset"]) {
+          $(id).disabled = !hasSelection;
+        }
+      }
+
+      function buildTemplateSelect() {
+        const sel = $("template");
+        sel.innerHTML = "";
+        const byCat = {};
+        for (const t of templates) (byCat[t.category] = byCat[t.category] || []).push(t);
+        for (const cat of Object.keys(byCat)) {
+          const og = document.createElement("optgroup");
+          og.label = categoryLabel(cat);
+          for (const t of byCat[cat]) {
+            const opt = document.createElement("option");
+            opt.value = t.id; opt.textContent = localizedTemplateName(t);
+            og.appendChild(opt);
+          }
+          sel.appendChild(og);
+        }
+      }
+
+      function setToggle(btn, on) { btn.textContent = on ? "ON" : "OFF"; btn.className = "tg " + (on ? "on" : "off"); }
+
+      function renderInteractionMode() {
+        ensureDesignerState(overlay);
+        $("overlayMode").value = overlay.mode === "tool" ? "tool" : "view";
+      }
+
+      function defaultHotkeys() {
+        return {
+          enabled: true,
+          toggleOverlay: "CommandOrControl+Shift+G",
+          toggleClickThrough: "CommandOrControl+Shift+C",
+          temporaryOverlay: "CommandOrControl+Shift+Space",
+          showControlPanel: "CommandOrControl+Shift+O",
+        };
+      }
+
+      function hotkeysFromInputs() {
+        return {
+          enabled: $("hotkeysEnabled").checked,
+          toggleOverlay: $("hkToggleOverlay").value.trim(),
+          toggleClickThrough: $("hkToggleClick").value.trim(),
+          temporaryOverlay: $("hkTemporary").value.trim(),
+          showControlPanel: $("hkShowControl").value.trim(),
+        };
+      }
+
+      function isMacPlatform() {
+        const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+        return /mac|iphone|ipad|ipod/i.test(platform);
+      }
+
+      function displayShortcutPart(part) {
+        const normalized = String(part || "").trim().toLowerCase();
+        if (!normalized) return "";
+        if (normalized === "commandorcontrol" || normalized === "cmdorctrl") return isMacPlatform() ? "Cmd" : "Ctrl";
+        if (normalized === "control" || normalized === "ctrl") return "Ctrl";
+        if (normalized === "command" || normalized === "cmd" || normalized === "meta" || normalized === "super") {
+          return isMacPlatform() ? "Cmd" : "Win";
+        }
+        if (normalized === "alt" || normalized === "option") return isMacPlatform() ? "Option" : "Alt";
+        if (normalized === "shift") return "Shift";
+        if (normalized === "space") return "Space";
+        if (normalized === "escape") return "Esc";
+        if (normalized === "arrowup") return "↑";
+        if (normalized === "arrowdown") return "↓";
+        if (normalized === "arrowleft") return "←";
+        if (normalized === "arrowright") return "→";
+        return part;
+      }
+
+      function displayShortcut(value) {
+        return String(value || "")
+          .split("+")
+          .map(displayShortcutPart)
+          .filter(Boolean)
+          .join(" + ");
+      }
+
+      function fieldByInputId(inputId) {
+        return HOTKEY_FIELDS.find((field) => field.inputId === inputId);
+      }
+
+      function setRecorderContent(button, shortcut, recording) {
+        button.innerHTML = "";
+        const display = recording ? tr("pressShortcut") : displayShortcut(shortcut);
+        button.classList.toggle("empty", !shortcut && !recording);
+        button.classList.toggle("recording", recording);
+        button.setAttribute("aria-label", recording ? tr("pressShortcut") : tr("changeShortcut"));
+        button.title = recording ? tr("shortcutHelp") : tr("clickToChange");
+
+        if (!display) {
+          const placeholder = document.createElement("span");
+          placeholder.className = "shortcut-placeholder";
+          placeholder.textContent = tr("unset");
+          button.appendChild(placeholder);
+          return;
+        }
+
+        if (recording) {
+          const placeholder = document.createElement("span");
+          placeholder.className = "shortcut-placeholder";
+          placeholder.textContent = display;
+          button.appendChild(placeholder);
+          return;
+        }
+
+        for (const part of display.split(" + ")) {
+          const key = document.createElement("kbd");
+          key.className = "shortcut-key";
+          key.textContent = part;
+          button.appendChild(key);
+        }
+      }
+
+      function renderShortcutButtons() {
+        for (const field of HOTKEY_FIELDS) {
+          setRecorderContent($(field.recorderId), $(field.inputId).value, activeHotkeyInputId === field.inputId);
+        }
+      }
+
+      function normalizeHotkeyForCompare(value) {
+        return value
+          .split("+")
+          .map((part) => part.trim().toLowerCase())
+          .filter(Boolean)
+          .sort()
+          .join("+");
+      }
+
+      function collectHotkeyWarnings(hotkeys) {
+        if (hotkeys.enabled === false) return [];
+        const seen = new Map();
+        const warnings = [];
+        for (const field of HOTKEY_FIELDS) {
+          const shortcut = String(hotkeys[field.key] || "").trim();
+          if (!shortcut) continue;
+          const conflictKey = normalizeHotkeyForCompare(shortcut);
+          if (seen.has(conflictKey)) {
+            const first = seen.get(conflictKey);
+            warnings.push({
+              fieldIds: [first.inputId, field.inputId],
+              message: currentLanguage === "en"
+                ? tr(field.labelKey) + " duplicates " + tr(first.labelKey) + " (" + displayShortcut(first.shortcut) + ")."
+                : tr(field.labelKey) + " は " + tr(first.labelKey) + " (" + displayShortcut(first.shortcut) + ") と同じショートカットです。",
+            });
+          } else {
+            seen.set(conflictKey, { ...field, shortcut });
+          }
+        }
+        return warnings;
+      }
+
+      function renderHotkeyWarnings(extraWarnings = hotkeyRegistrationWarnings) {
+        const localWarnings = collectHotkeyWarnings(hotkeysFromInputs());
+        const allWarnings = localWarnings.concat(extraWarnings || []);
+        const conflicted = new Set();
+        for (const warning of localWarnings) {
+          for (const id of warning.fieldIds || []) conflicted.add(id);
+        }
+        for (const field of HOTKEY_FIELDS) {
+          $(field.recorderId).classList.toggle("hotkey-warning", conflicted.has(field.inputId));
+        }
+
+        const box = $("hotkeyWarnings");
+        box.innerHTML = "";
+        box.hidden = allWarnings.length === 0;
+        for (const warning of allWarnings) {
+          const row = document.createElement("div");
+          row.textContent = typeof warning === "string" ? warning : warning.message;
+          box.appendChild(row);
+        }
+        return allWarnings;
+      }
+
+      function formatRegistrationWarning(warning) {
+        const label = warning.label || "ショートカット";
+        const shortcut = displayShortcut(warning.shortcut) || warning.shortcut || "";
+        if (warning.kind === "duplicate") {
+          return label + (shortcut ? " (" + shortcut + ")" : "") + " が他の操作と重複しています。";
+        }
+        if (warning.kind === "invalid") {
+          return label + (shortcut ? " (" + shortcut + ")" : "") + " はショートカットとして解釈できません。";
+        }
+        if (warning.kind === "registration") {
+          return label + (shortcut ? " (" + shortcut + ")" : "") + " は登録できませんでした。OS または他のアプリと競合している可能性があります。";
+        }
+        return warning.message || "ショートカットを登録できませんでした。";
+      }
+
+      function startHotkeyRecording(inputId) {
+        activeHotkeyInputId = inputId;
+        renderShortcutButtons();
+        const field = fieldByInputId(inputId);
+        if (field) $(field.recorderId).focus();
+      }
+
+      function stopHotkeyRecording() {
+        activeHotkeyInputId = null;
+        renderShortcutButtons();
+      }
+
+      function setHotkeyValue(inputId, value) {
+        $(inputId).value = value;
+        hotkeyRegistrationWarnings = [];
+        renderShortcutButtons();
+        renderHotkeyWarnings([]);
+        saveHotkeys();
+      }
+
+      function normalizeEventKey(event) {
+        if (MODIFIER_KEYS.has(event.key)) return "";
+        if (event.code && event.code.startsWith("Key")) return event.code.slice(3).toUpperCase();
+        if (event.code && event.code.startsWith("Digit")) return event.code.slice(5);
+        if (event.key === " ") return "Space";
+        const aliases = {
+          Esc: "Escape",
+          Up: "ArrowUp",
+          Down: "ArrowDown",
+          Left: "ArrowLeft",
+          Right: "ArrowRight",
+          Del: "Delete",
+        };
+        const key = aliases[event.key] || event.key;
+        return key && key.length === 1 ? key.toUpperCase() : key;
+      }
+
+      function shortcutFromKeyEvent(event) {
+        const key = normalizeEventKey(event);
+        if (!key) return "";
+        const parts = [];
+        if (event.ctrlKey || event.metaKey) parts.push("CommandOrControl");
+        if (event.altKey) parts.push("Alt");
+        if (event.shiftKey) parts.push("Shift");
+        parts.push(key);
+        return parts.join("+");
+      }
+
+      function captureHotkey(event, inputId) {
+        const hasModifier = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
+        if (event.isComposing || (event.key === "Tab" && !hasModifier)) return;
+        event.preventDefault();
+        if (event.key === "Escape") {
+          stopHotkeyRecording();
+          return;
+        }
+        if ((event.key === "Backspace" || event.key === "Delete") && !hasModifier) {
+          setHotkeyValue(inputId, "");
+        } else {
+          const shortcut = shortcutFromKeyEvent(event);
+          if (!shortcut) {
+            renderShortcutButtons();
+            return;
+          }
+          setHotkeyValue(inputId, shortcut);
+        }
+        stopHotkeyRecording();
+      }
+
+      function applyTheme(theme) {
+        const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+        document.body.classList.toggle("light", theme === "light" || (theme === "system" && prefersLight));
+      }
+
+      function renderGeneralSettings() {
+        const settings = state.settings || {};
+        const theme = settings.theme || "system";
+        const language = normalizeLanguage(settings.language || "en");
+        $("themeSetting").value = theme;
+        $("languageSetting").value = language;
+        applyTheme(theme);
+        applyLanguage(language);
+      }
+
+      function renderHotkeys() {
+        const hk = (state.settings && state.settings.hotkeys) || defaultHotkeys();
+        $("hotkeysEnabled").checked = hk.enabled !== false;
+        $("hkToggleOverlay").value = hk.toggleOverlay || "";
+        $("hkToggleClick").value = hk.toggleClickThrough || "";
+        $("hkTemporary").value = hk.temporaryOverlay || "";
+        $("hkShowControl").value = hk.showControlPanel || "";
+        activeHotkeyInputId = null;
+        renderShortcutButtons();
+        renderHotkeyWarnings();
+      }
+
+      function setCollapsed(collapsed) {
+        document.body.classList.toggle("collapsed", collapsed);
+        $("collapsePanel").setAttribute("aria-label", collapsed ? tr("expand") : tr("collapse"));
+        $("collapsePanel").setAttribute("title", collapsed ? tr("expand") : tr("collapse"));
+      }
+
+      function defaultSizing() {
+        return { mode: "monitor", lockAspectRatio: false, aspectWidth: 16, aspectHeight: 9 };
+      }
+
+      function activeSizing() {
+        return overlay.sizing || defaultSizing();
+      }
+
+      function resolutionPresetValue(width, height) {
+        const w = Math.round(width || 0);
+        const h = Math.round(height || 0);
+        return RESOLUTION_PRESETS.some(([pw, ph]) => pw === w && ph === h) ? w + "x" + h : "";
+      }
+
+      function renderMonitorList() {
+        const sel = $("monitorList");
+        const current = overlay.monitorId || "";
+        sel.innerHTML = "";
+        if (!monitors.length) {
+          const opt = document.createElement("option");
+          opt.value = current;
+          opt.textContent = current ? tr("savedMonitor") : tr("noMonitor");
+          sel.appendChild(opt);
+        } else {
+          for (const m of monitors) {
+            const opt = document.createElement("option");
+            opt.value = m.id;
+            const primary = m.isPrimary ? " / Primary" : "";
+            opt.textContent = m.name + primary + " / " + Math.round(m.bounds.width) + "x" + Math.round(m.bounds.height) + " / scale " + m.scaleFactor;
+            sel.appendChild(opt);
+          }
+          if (current && monitors.some((m) => m.id === current)) sel.value = current;
+        }
+      }
+
+      function renderLayout() {
+        const b = overlay.bounds || { x: 0, y: 0, width: 1920, height: 1080 };
+        $("boundX").value = Math.round(b.x || 0);
+        $("boundY").value = Math.round(b.y || 0);
+        $("boundW").value = Math.round(b.width || 1920);
+        $("boundH").value = Math.round(b.height || 1080);
+        $("resolutionPreset").value = resolutionPresetValue(b.width, b.height);
+        const sizing = activeSizing();
+        $("lockAspect").checked = Boolean(sizing.lockAspectRatio);
+        $("boundsFrameVisible").checked = overlay.boundsFrameVisible !== false;
+        $("aspectW").value = sizing.aspectWidth || 16;
+        $("aspectH").value = sizing.aspectHeight || 9;
+        renderMonitorList();
+      }
+
+      function syncOverlayFromState(nextState) {
+        state = nextState;
+        overlay = activeOverlay(state);
+        ensureDesignerState(overlay);
+        if (!overlay.templateLayers.length) overlay.templateLayers.push(defaultLayer());
+        if (active >= overlay.templateLayers.length) active = overlay.templateLayers.length - 1;
+        if (imageActive >= overlay.imageLayers.length) imageActive = Math.max(0, overlay.imageLayers.length - 1);
+        setToggle($("visible"), overlay.visible);
+        setToggle($("clickThrough"), overlay.clickThrough);
+        renderInteractionMode();
+        setCollapsed(Boolean(state.settings && state.settings.controlPanelCollapsed));
+        renderGeneralSettings();
+        renderHotkeys();
+        renderLayout();
+        renderAll();
+      }
+
+      async function patchSettings(settingsPatch) {
+        const res = await fetch("/state", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ settings: settingsPatch }),
+        });
+        if (!res.ok) throw new Error(res.status);
+        syncOverlayFromState(await res.json());
+      }
+
+      async function refreshPresets(selectedId) {
+        try {
+          const res = await fetch("/presets");
+          if (!res.ok) throw new Error(res.status);
+          presets = await res.json();
+          renderPresetList(selectedId);
+        } catch (e) {
+          setStatus("プリセット取得エラー: " + e);
+        }
+      }
+
+      function selectedCustomTemplateId() {
+        const value = $("customTemplateList").value;
+        return value || null;
+      }
+
+      function renderCustomTemplateList(selectedId) {
+        const sel = $("customTemplateList");
+        sel.innerHTML = "";
+        if (!customTemplates.length) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = tr("noCustom");
+          sel.appendChild(opt);
+        } else {
+          for (const template of customTemplates) {
+            const opt = document.createElement("option");
+            opt.value = template.id;
+            opt.textContent = template.name + " (" + template.primitives.length + " primitives)";
+            sel.appendChild(opt);
+          }
+          if (selectedId && customTemplates.some((template) => template.id === selectedId)) {
+            sel.value = selectedId;
+          }
+        }
+        setCustomTemplateButtons();
+      }
+
+      function setCustomTemplateButtons() {
+        const hasSelection = Boolean(selectedCustomTemplateId());
+        for (const id of ["loadCustomTemplate", "deleteCustomTemplate", "exportCustomTemplate"]) {
+          $(id).disabled = !hasSelection;
+        }
+      }
+
+      async function refreshTemplates(selectedCustomId) {
+        templates = await (await fetch("/templates")).json();
+        buildTemplateSelect();
+        if (overlay) renderEditor();
+        await refreshCustomTemplates(selectedCustomId);
+      }
+
+      async function refreshCustomTemplates(selectedId) {
+        try {
+          const res = await fetch("/custom-templates");
+          if (!res.ok) throw new Error(res.status);
+          customTemplates = await res.json();
+          renderCustomTemplateList(selectedId);
+        } catch (e) {
+          setStatus("カスタム取得エラー: " + e);
+        }
+      }
+
+      function customTemplateJsonValue() {
+        const value = JSON.parse($("customTemplateJson").value);
+        if (value && !Array.isArray(value) && !value.templates) {
+          const name = $("customTemplateName").value.trim();
+          if (name) value.name = name;
+        }
+        return value;
+      }
+
+      function renderCustomTemplateSamples() {
+        const select = $("customTemplateSample");
+        if (!select) return;
+        const selected = select.value;
+        select.innerHTML = "";
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = tr("sampleJson");
+        select.appendChild(empty);
+        for (const sample of CUSTOM_TEMPLATE_SAMPLES) {
+          const option = document.createElement("option");
+          option.value = sample.id;
+          option.textContent = sample.label[currentLanguage] || sample.label.en;
+          select.appendChild(option);
+        }
+        select.value = CUSTOM_TEMPLATE_SAMPLES.some((sample) => sample.id === selected) ? selected : "";
+        select.setAttribute("aria-label", tr("sampleJson"));
+      }
+
+      function loadCustomTemplateSample() {
+        const id = $("customTemplateSample").value;
+        const sample = CUSTOM_TEMPLATE_SAMPLES.find((item) => item.id === id);
+        if (!sample) return;
+        const payload = JSON.parse(JSON.stringify(sample.payload));
+        $("customTemplateName").value = payload.name;
+        $("customTemplateJson").value = JSON.stringify(payload, null, 2);
+        setStatus(tr("sampleLoaded"));
+      }
+
+      async function validateCustomTemplate() {
+        try {
+          const value = customTemplateJsonValue();
+          const res = await fetch("/custom-templates/validate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(value),
+          });
+          if (!res.ok) throw new Error(res.status);
+          const report = await res.json();
+          setStatus(report.valid ? "カスタムJSONは有効です" : "検証エラー: " + report.errors.join(" / "));
+          return report.valid;
+        } catch (e) {
+          setStatus("検証エラー: " + e);
+          return false;
+        }
+      }
+
+      async function saveCustomTemplate() {
+        try {
+          const value = customTemplateJsonValue();
+          const isPackage = Boolean(value && (Array.isArray(value) || value.templates));
+          const res = await fetch(isPackage ? "/custom-templates/import" : "/custom-templates", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(value),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          const saved = await res.json();
+          const selectedId = Array.isArray(saved) ? (saved[0] && saved[0].id) : saved.id;
+          await refreshTemplates(selectedId);
+          setStatus("カスタムテンプレートを保存しました");
+        } catch (e) {
+          setStatus("保存エラー: " + e);
+        }
+      }
+
+      async function loadCustomTemplate() {
+        const id = selectedCustomTemplateId();
+        if (!id) return;
+        try {
+          const res = await fetch("/custom-templates/" + encodeURIComponent(id));
+          if (!res.ok) throw new Error(res.status);
+          const template = await res.json();
+          $("customTemplateName").value = template.name;
+          $("customTemplateJson").value = JSON.stringify({
+            schemaVersion: 1,
+            id: template.id,
+            name: template.name,
+            primitives: template.primitives,
+          }, null, 2);
+          setStatus("カスタムテンプレートを読み込みました");
+        } catch (e) {
+          setStatus("読込エラー: " + e);
+        }
+      }
+
+      async function deleteCustomTemplate() {
+        const id = selectedCustomTemplateId();
+        if (!id) return;
+        const template = customTemplates.find((t) => t.id === id);
+        if (!confirm("削除しますか: " + (template ? template.name : id))) return;
+        try {
+          const res = await fetch("/custom-templates/" + encodeURIComponent(id), { method: "DELETE" });
+          if (!res.ok) throw new Error(await res.text());
+          await refreshTemplates();
+          setStatus("カスタムテンプレートを削除しました");
+        } catch (e) {
+          setStatus("削除エラー: " + e);
+        }
+      }
+
+      async function exportCustomTemplate() {
+        const id = selectedCustomTemplateId();
+        if (!id) return;
+        try {
+          const res = await fetch("/custom-templates/" + encodeURIComponent(id) + "/export");
+          if (!res.ok) throw new Error(res.status);
+          const template = await res.json();
+          const payload = { schemaVersion: 1, templates: [template] };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = (template.name || "custom-template").replace(/[\\/:*?"<>|]+/g, "-") + ".composition-template.json";
+          a.click();
+          URL.revokeObjectURL(a.href);
+          setStatus("カスタムJSONを書き出しました");
+        } catch (e) {
+          setStatus("JSON出力エラー: " + e);
+        }
+      }
+
+      async function importCustomTemplateFile(file) {
+        if (!file) return;
+        try {
+          $("customTemplateJson").value = await file.text();
+          await validateCustomTemplate();
+        } catch (e) {
+          setStatus("JSON入力エラー: " + e);
+        } finally {
+          $("customTemplateImportFile").value = "";
+        }
+      }
+
+      async function savePreset() {
+        const name = $("presetName").value.trim();
+        try {
+          const res = await fetch("/presets", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ name }),
+          });
+          if (!res.ok) throw new Error(res.status);
+          const preset = await res.json();
+          $("presetName").value = "";
+          await refreshPresets(preset.id);
+          setStatus("プリセットを保存しました");
+        } catch (e) {
+          setStatus("保存エラー: " + e);
+        }
+      }
+
+      async function loadPreset() {
+        const id = selectedPresetId();
+        if (!id) return;
+        try {
+          const res = await fetch("/presets/" + encodeURIComponent(id) + "/apply", { method: "POST" });
+          if (!res.ok) throw new Error(res.status);
+          syncOverlayFromState(await res.json());
+          await invoke("set_overlay_visible", { visible: overlay.visible });
+          await invoke("set_overlay_click_through", { enabled: overlay.clickThrough });
+          await invoke("notify_overlay_refresh", {});
+          setStatus("プリセットを読み込みました");
+        } catch (e) {
+          setStatus("読込エラー: " + e);
+        }
+      }
+
+      async function renamePreset() {
+        const id = selectedPresetId();
+        if (!id) return;
+        const current = presets.find((p) => p.id === id);
+        const name = prompt("プリセット名", current ? current.name : "");
+        if (name == null || !name.trim()) return;
+        try {
+          const res = await fetch("/presets/" + encodeURIComponent(id), {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ name }),
+          });
+          if (!res.ok) throw new Error(res.status);
+          const preset = await res.json();
+          await refreshPresets(preset.id);
+          setStatus("名称を変更しました");
+        } catch (e) {
+          setStatus("名称変更エラー: " + e);
+        }
+      }
+
+      async function deletePreset() {
+        const id = selectedPresetId();
+        if (!id) return;
+        const current = presets.find((p) => p.id === id);
+        if (!confirm("削除しますか: " + (current ? current.name : id))) return;
+        try {
+          const res = await fetch("/presets/" + encodeURIComponent(id), { method: "DELETE" });
+          if (!res.ok) throw new Error(res.status);
+          await refreshPresets();
+          setStatus("プリセットを削除しました");
+        } catch (e) {
+          setStatus("削除エラー: " + e);
+        }
+      }
+
+      async function exportPreset() {
+        const id = selectedPresetId();
+        if (!id) return;
+        try {
+          const res = await fetch("/presets/" + encodeURIComponent(id) + "/export");
+          if (!res.ok) throw new Error(res.status);
+          const preset = await res.json();
+          const blob = new Blob([JSON.stringify(preset, null, 2)], { type: "application/json" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = (preset.name || "composition-preset").replace(/[\\/:*?"<>|]+/g, "-") + ".json";
+          a.click();
+          URL.revokeObjectURL(a.href);
+          setStatus("JSONを書き出しました");
+        } catch (e) {
+          setStatus("JSON出力エラー: " + e);
+        }
+      }
+
+      async function importPresetFile(file) {
+        if (!file) return;
+        try {
+          const value = JSON.parse(await file.text());
+          const res = await fetch("/presets/import", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(value),
+          });
+          if (!res.ok) throw new Error(res.status);
+          const preset = await res.json();
+          await refreshPresets(preset.id);
+          setStatus("JSONを読み込みました");
+        } catch (e) {
+          setStatus("JSON入力エラー: " + e);
+        } finally {
+          $("presetImportFile").value = "";
+        }
+      }
+
+      async function saveHotkeys() {
+        const hotkeys = hotkeysFromInputs();
+        const localWarnings = renderHotkeyWarnings([]);
+        try {
+          await patchSettings({ hotkeys });
+          const report = await invoke("register_hotkeys", {});
+          hotkeyRegistrationWarnings = ((report && report.warnings) || [])
+            .filter((warning) => warning.kind !== "duplicate")
+            .map((warning) => ({ message: formatRegistrationWarning(warning) }));
+          const warnings = renderHotkeyWarnings(hotkeyRegistrationWarnings);
+          setStatus(warnings.length || localWarnings.length ? "ホットキーを更新しました (警告あり)" : "ホットキーを更新しました");
+        } catch (e) {
+          hotkeyRegistrationWarnings = [{ message: "ホットキー設定エラー: " + e }];
+          renderHotkeyWarnings(hotkeyRegistrationWarnings);
+          setStatus("ホットキー設定エラー: " + e);
+        }
+      }
+
+      async function saveGeneralSettings() {
+        try {
+          await patchSettings({
+            theme: $("themeSetting").value,
+            language: $("languageSetting").value,
+          });
+          setStatus(tr("settingsApplied"));
+        } catch (e) {
+          setStatus(tr("generalSettingsError") + e);
+        }
+      }
+
+      async function runDiagnostics() {
+        try {
+          const res = await fetch("/diagnostics");
+          if (!res.ok) throw new Error(res.status);
+          const d = await res.json();
+          setStatus("診断 OK: v" + d.version + " / templates " + d.templateCount + " / presets " + d.presetCount);
+        } catch (e) {
+          setStatus("診断エラー: " + e);
+        }
+      }
+
+      async function refreshMonitors() {
+        try {
+          monitors = (await invoke("list_monitors", {})) || [];
+          renderLayout();
+          if (monitors.length) setStatus("モニター情報を更新しました");
+        } catch (e) {
+          monitors = [];
+          renderLayout();
+        }
+      }
+
+      function numberInputValue(id) {
+        const raw = $(id).value.trim();
+        if (!raw) return null;
+        const value = Number(raw);
+        return Number.isFinite(value) ? value : null;
+      }
+
+      function boundsFromInputs() {
+        const x = numberInputValue("boundX");
+        const y = numberInputValue("boundY");
+        let width = numberInputValue("boundW");
+        let height = numberInputValue("boundH");
+        if (x == null || y == null || width == null || height == null) return null;
+        width = Math.max(64, width);
+        height = Math.max(64, height);
+        const lock = $("lockAspect").checked;
+        const aspectW = Math.max(1, parseFloat($("aspectW").value) || 16);
+        const aspectH = Math.max(1, parseFloat($("aspectH").value) || 9);
+        if (lock) {
+          height = Math.max(64, Math.round(width * aspectH / aspectW));
+          $("boundH").value = height;
+        }
+        return {
+          x,
+          y,
+          width,
+          height,
+        };
+      }
+
+      function sizingFromInputs() {
+        return {
+          mode: "custom",
+          lockAspectRatio: $("lockAspect").checked,
+          aspectWidth: Math.max(1, parseFloat($("aspectW").value) || 16),
+          aspectHeight: Math.max(1, parseFloat($("aspectH").value) || 9),
+        };
+      }
+
+      function gcd(a, b) {
+        a = Math.abs(Math.round(a));
+        b = Math.abs(Math.round(b));
+        while (b) {
+          const next = a % b;
+          a = b;
+          b = next;
+        }
+        return a || 1;
+      }
+
+      function applyResolutionPreset() {
+        const value = $("resolutionPreset").value;
+        const match = value.match(/^(\d+)x(\d+)$/);
+        if (!match) return;
+        const width = parseInt(match[1], 10);
+        const height = parseInt(match[2], 10);
+        $("boundW").value = width;
+        $("boundH").value = height;
+        if ($("lockAspect").checked) {
+          const d = gcd(width, height);
+          $("aspectW").value = width / d;
+          $("aspectH").value = height / d;
+        }
+        applyBounds({ statusMessage: "解像度プリセットを適用しました" });
+      }
+
+      async function fitSelectedMonitor() {
+        try {
+          const next = await invoke("fit_overlay_to_monitor", { monitorId: $("monitorList").value || null });
+          if (next) syncOverlayFromState(next);
+          setStatus("モニターにフィットしました");
+        } catch (e) {
+          setStatus("フィット失敗: " + e);
+        }
+      }
+
+      async function applyBounds(options = {}) {
+        const bounds = boundsFromInputs();
+        if (!bounds) {
+          if (!options.quiet) setStatus("X/Y/幅/高さを入力してください");
+          return;
+        }
+        const sizing = sizingFromInputs();
+        overlay.monitorId = $("monitorList").value || null;
+        overlay.bounds = bounds;
+        overlay.sizing = sizing;
+        overlay.boundsFrameVisible = $("boundsFrameVisible").checked;
+        try {
+          if (canInvokeTauri()) {
+            const next = await invoke("apply_overlay_bounds", {
+              monitorId: overlay.monitorId,
+              bounds,
+              sizing,
+              boundsFrameVisible: overlay.boundsFrameVisible,
+            });
+            if (next) syncOverlayFromState(next);
+          } else {
+            await applyAndPatch();
+          }
+          setStatus(options.statusMessage || "位置とサイズを適用しました");
+        } catch (e) {
+          setStatus("サイズ適用失敗: " + e);
+        }
+      }
+
+      function scheduleBoundsApply() {
+        if ($("lockAspect").checked) boundsFromInputs();
+        clearTimeout(boundsApplyTimer);
+        boundsApplyTimer = setTimeout(() => applyBounds({ quiet: true }), BOUNDS_APPLY_DEBOUNCE_MS);
+      }
+
+      function applyBoundsNow() {
+        clearTimeout(boundsApplyTimer);
+        applyBounds();
+      }
+
+      async function updateBoundsFrameVisibility() {
+        overlay.boundsFrameVisible = $("boundsFrameVisible").checked;
+        try {
+          await applyAndPatch();
+          setStatus("範囲枠表示を更新しました");
+        } catch (e) {
+          setStatus("範囲枠更新エラー: " + e);
+        }
+      }
+
+      async function toggleCollapsed() {
+        const collapsed = !document.body.classList.contains("collapsed");
+        setCollapsed(collapsed);
+        try {
+          await patchSettings({ controlPanelCollapsed: collapsed });
+          setStatus(collapsed ? "折りたたみました" : "展開しました");
+        } catch (e) {
+          setStatus("設定保存エラー: " + e);
+        }
+      }
+
+      function wireEvents() {
+        $("collapsePanel").addEventListener("click", toggleCollapsed);
+        document.querySelectorAll("[data-tab-target]").forEach((button) => {
+          button.addEventListener("click", () => setActiveTab(button.dataset.tabTarget));
+        });
+        document.querySelectorAll("[data-section-toggle]").forEach((button) => {
+          button.addEventListener("click", () => toggleSectionFold(button.dataset.sectionToggle));
+        });
+        $("themeSetting").addEventListener("change", () => {
+          applyTheme($("themeSetting").value);
+          saveGeneralSettings();
+        });
+        $("languageSetting").addEventListener("change", () => {
+          applyLanguage($("languageSetting").value);
+          renderShortcutButtons();
+          renderHotkeyWarnings();
+          renderPresetList(selectedPresetId());
+          buildTemplateSelect();
+          renderLayerList();
+          renderColorHistory();
+          renderMonitorList();
+          renderCustomTemplateList(selectedCustomTemplateId());
+          saveGeneralSettings();
+        });
+        $("runDiagnostics").addEventListener("click", runDiagnostics);
+        $("savePreset").addEventListener("click", savePreset);
+        $("saveCustomTemplate").addEventListener("click", saveCustomTemplate);
+        $("customTemplateList").addEventListener("change", setCustomTemplateButtons);
+        $("loadCustomTemplate").addEventListener("click", loadCustomTemplate);
+        $("validateCustomTemplate").addEventListener("click", validateCustomTemplate);
+        $("deleteCustomTemplate").addEventListener("click", deleteCustomTemplate);
+        $("exportCustomTemplate").addEventListener("click", exportCustomTemplate);
+        $("importCustomTemplate").addEventListener("click", () => $("customTemplateImportFile").click());
+        $("customTemplateSample").addEventListener("change", loadCustomTemplateSample);
+        $("customTemplateImportFile").addEventListener("change", () => importCustomTemplateFile($("customTemplateImportFile").files[0]));
+        $("hotkeysEnabled").addEventListener("change", () => {
+          hotkeyRegistrationWarnings = [];
+          renderHotkeyWarnings([]);
+          saveHotkeys();
+        });
+        for (const field of HOTKEY_FIELDS) {
+          $(field.recorderId).addEventListener("click", () => startHotkeyRecording(field.inputId));
+          $(field.recorderId).addEventListener("keydown", (event) => {
+            if (activeHotkeyInputId !== field.inputId) return;
+            captureHotkey(event, field.inputId);
+          });
+          document.querySelector('[data-hotkey-clear="' + field.inputId + '"]').addEventListener("click", () => {
+            setHotkeyValue(field.inputId, "");
+            stopHotkeyRecording();
+          });
+        }
+        $("refreshMonitors").addEventListener("click", refreshMonitors);
+        $("fitMonitor").addEventListener("click", fitSelectedMonitor);
+        $("resolutionPreset").addEventListener("change", applyResolutionPreset);
+        for (const id of ["boundX", "boundY", "boundW", "boundH"]) {
+          $(id).addEventListener("input", scheduleBoundsApply);
+          $(id).addEventListener("change", applyBoundsNow);
+        }
+        $("lockAspect").addEventListener("change", applyBoundsNow);
+        $("aspectW").addEventListener("change", applyBoundsNow);
+        $("aspectH").addEventListener("change", applyBoundsNow);
+        $("boundsFrameVisible").addEventListener("change", updateBoundsFrameVisibility);
+        $("presetList").addEventListener("change", setPresetButtons);
+        $("loadPreset").addEventListener("click", loadPreset);
+        $("renamePreset").addEventListener("click", renamePreset);
+        $("deletePreset").addEventListener("click", deletePreset);
+        $("exportPreset").addEventListener("click", exportPreset);
+        $("importPreset").addEventListener("click", () => $("presetImportFile").click());
+        $("presetImportFile").addEventListener("change", () => importPresetFile($("presetImportFile").files[0]));
+        $("addImageLayer").addEventListener("click", () => $("imageLayerFile").click());
+        $("imageLayerFile").addEventListener("change", async () => {
+          try {
+            await uploadImageFile($("imageLayerFile").files[0]);
+          } catch (e) {
+            setStatus("画像追加エラー: " + e);
+          } finally {
+            $("imageLayerFile").value = "";
+          }
+        });
+        for (const id of ["imageX", "imageY", "imageW", "imageH", "imageRotation"]) {
+          $(id).addEventListener("change", applyImageInputs);
+        }
+        $("imageOpacity").addEventListener("input", applyImageInputs);
+        $("imageLocked").addEventListener("change", () => {
+          const layer = activeImageLayer();
+          if (!layer) return;
+          layer.locked = $("imageLocked").checked;
+          renderAll();
+          applyAndPatch();
+        });
+        $("imageFlipX").addEventListener("change", applyImageInputs);
+        $("imageFlipY").addEventListener("change", applyImageInputs);
+        $("imageOriginalSize").addEventListener("click", () => fitImage("original"));
+        $("imageFitOverlay").addEventListener("click", () => fitImage("fit-overlay"));
+        $("imageFitWidth").addEventListener("click", () => fitImage("fit-width"));
+        $("imageFitHeight").addEventListener("click", () => fitImage("fit-height"));
+        $("imageContain").addEventListener("click", () => fitImage("contain"));
+        $("imageCenter").addEventListener("click", centerImage);
+        $("measureMode").addEventListener("change", applyMeasureSettings);
+        $("measureKeep").addEventListener("change", applyMeasureSettings);
+        $("measureSnap").addEventListener("change", applyMeasureSettings);
+        $("measureShowAngle").addEventListener("change", applyMeasureSettings);
+        $("measureShowAspect").addEventListener("change", applyMeasureSettings);
+        $("measureStart").addEventListener("click", toggleMeasureTool);
+        $("measureClear").addEventListener("click", clearMeasurements);
+        $("eyedropperStart").addEventListener("click", toggleEyedropperTool);
+        $("copyHex").addEventListener("click", () => copyText(colorText(overlay.toolState.eyedropper.currentColor, "hex"), "HEX をコピーしました"));
+        $("copyRgb").addEventListener("click", () => copyText(colorText(overlay.toolState.eyedropper.currentColor, "rgb"), "RGB をコピーしました"));
+        $("copyHsl").addEventListener("click", () => copyText(colorText(overlay.toolState.eyedropper.currentColor, "hsl"), "HSL をコピーしました"));
+        $("copyHsv").addEventListener("click", () => copyText(colorText(overlay.toolState.eyedropper.currentColor, "hsv"), "HSV をコピーしました"));
+        $("copyOklch").addEventListener("click", () => copyText(colorText(overlay.toolState.eyedropper.currentColor, "oklch"), "OKLCH をコピーしました"));
+        $("setForegroundFromPick").addEventListener("click", () => setPickedAs("foreground"));
+        $("setBackgroundFromPick").addEventListener("click", () => setPickedAs("background"));
+        $("eyedropperFormat").addEventListener("change", applyEyedropperSettings);
+        $("eyedropperAutoCopy").addEventListener("change", applyEyedropperSettings);
+        $("eyedropperLoupeSize").addEventListener("change", applyEyedropperSettings);
+        $("eyedropperLoupeZoom").addEventListener("change", applyEyedropperSettings);
+        $("colorHistoryList").addEventListener("change", selectHistoryColor);
+        $("clearColorHistory").addEventListener("click", clearColorHistory);
+        $("contrastForeground").addEventListener("input", renderContrastFromInputs);
+        $("contrastBackground").addEventListener("input", renderContrastFromInputs);
+        $("contrastForeground").addEventListener("change", applyContrastInputs);
+        $("contrastBackground").addEventListener("change", applyContrastInputs);
+        $("swapContrastColors").addEventListener("click", swapContrastColors);
+        $("copyContrastResult").addEventListener("click", () => {
+          const report = contrastReport($("contrastForeground").value, $("contrastBackground").value);
+          if (!report) return;
+          copyText(
+            report.foreground + " on " + report.background + " = " + report.contrastRatio.toFixed(2) + ":1",
+            "コントラスト結果をコピーしました"
+          );
+        });
+        $("addLayer").addEventListener("click", () => {
+          overlay.templateLayers.push(defaultLayer());
+          active = overlay.templateLayers.length - 1;
+          renderAll();
+          applyAndPatch();
+        });
+        $("template").addEventListener("change", () => {
+          const layer = overlay.templateLayers[active];
+          layer.templateId = $("template").value;
+          ensureTemplateParams(layer);
+          renderAll();
+          applyAndPatch();
+        });
+        $("direction").addEventListener("change", () => {
+          overlay.templateLayers[active].params.direction = $("direction").value;
+          applyAndPatch();
+        });
+        $("spiralAspectMode").addEventListener("change", () => {
+          overlay.templateLayers[active].params.aspectMode = $("spiralAspectMode").value;
+          applyAndPatch();
+        });
+        $("spiralPlacement").addEventListener("change", () => {
+          overlay.templateLayers[active].params.placement = $("spiralPlacement").value;
+          applyAndPatch();
+        });
+        $("spiralOrientation").addEventListener("change", () => {
+          overlay.templateLayers[active].params.orientation = $("spiralOrientation").value;
+          applyAndPatch();
+        });
+        $("divisions").addEventListener("input", () => {
+          const d = parseInt($("divisions").value, 10);
+          overlay.templateLayers[active].params.divisions = d;
+          $("divisionsVal").textContent = d;
+          applyAndPatch();
+        });
+        $("countParam").addEventListener("input", () => {
+          const layer = overlay.templateLayers[active];
+          const cfg = COUNT_PARAMS[layer.templateId];
+          if (!cfg) return;
+          const value = parseInt($("countParam").value, 10);
+          layer.params[cfg.key] = value;
+          $("countParamVal").textContent = value;
+          applyAndPatch();
+        });
+        $("vanishX").addEventListener("change", () => {
+          overlay.templateLayers[active].params.vanishX = parseFloat($("vanishX").value);
+          applyAndPatch();
+        });
+        $("horizonY").addEventListener("change", () => {
+          overlay.templateLayers[active].params.horizonY = parseFloat($("horizonY").value);
+          applyAndPatch();
+        });
+        $("leftVanishX").addEventListener("change", () => {
+          overlay.templateLayers[active].params.leftVanishX = parseFloat($("leftVanishX").value);
+          applyAndPatch();
+        });
+        $("rightVanishX").addEventListener("change", () => {
+          overlay.templateLayers[active].params.rightVanishX = parseFloat($("rightVanishX").value);
+          applyAndPatch();
+        });
+        $("twoHorizonY").addEventListener("change", () => {
+          overlay.templateLayers[active].params.horizonY = parseFloat($("twoHorizonY").value);
+          applyAndPatch();
+        });
+        $("uiColumns").addEventListener("change", () => {
+          overlay.templateLayers[active].params.columns = parseInt($("uiColumns").value, 10);
+          applyAndPatch();
+        });
+        $("uiRows").addEventListener("change", () => {
+          overlay.templateLayers[active].params.rows = parseInt($("uiRows").value, 10);
+          applyAndPatch();
+        });
+        $("snsProfile").addEventListener("change", () => {
+          overlay.templateLayers[active].params.profile = $("snsProfile").value;
+          applyAndPatch();
+        });
+        $("designerGridUnit").addEventListener("change", () => setLayerParam("unit", parseFloat($("designerGridUnit").value)));
+        $("designerGridMajor").addEventListener("change", () => setLayerParam("majorEvery", parseInt($("designerGridMajor").value, 10)));
+        $("designerGridOriginX").addEventListener("change", () => setLayerParam("originX", parseFloat($("designerGridOriginX").value)));
+        $("designerGridOriginY").addEventListener("change", () => setLayerParam("originY", parseFloat($("designerGridOriginY").value)));
+        $("columnPreset").addEventListener("change", applyColumnPreset);
+        $("columnCount").addEventListener("change", () => setLayerParam("columns", parseInt($("columnCount").value, 10)));
+        $("columnGutter").addEventListener("change", () => setLayerParam("gutter", parseFloat($("columnGutter").value)));
+        $("columnMaxWidth").addEventListener("change", () => setLayerParam("maxContentWidth", parseFloat($("columnMaxWidth").value)));
+        $("columnAlignment").addEventListener("change", () => setLayerParam("alignment", $("columnAlignment").value));
+        $("columnShowFill").addEventListener("change", () => setLayerParam("showColumnFill", $("columnShowFill").checked));
+        $("columnShowGutters").addEventListener("change", () => setLayerParam("showGutters", $("columnShowGutters").checked));
+        $("safePreset").addEventListener("change", () => setLayerParam("preset", $("safePreset").value));
+        $("safeMargin").addEventListener("change", () => setLayerParam("safeMargin", parseFloat($("safeMargin").value)));
+        $("safeFitMode").addEventListener("change", () => setLayerParam("fitMode", $("safeFitMode").value));
+        $("safeDimOutside").addEventListener("change", () => setLayerParam("dimOutside", $("safeDimOutside").checked));
+        $("safeShowCenter").addEventListener("change", () => setLayerParam("showCenter", $("safeShowCenter").checked));
+        $("opacity").addEventListener("input", () => {
+          const v = parseFloat($("opacity").value);
+          overlay.templateLayers[active].opacity = v;
+          $("opacityVal").textContent = v;
+          applyAndPatch();
+        });
+        $("color").addEventListener("input", () => {
+          overlay.templateLayers[active].style.lineColor = $("color").value;
+          applyAndPatch();
+        });
+        $("width").addEventListener("change", () => {
+          overlay.templateLayers[active].style.lineWidth = parseFloat($("width").value);
+          applyAndPatch();
+        });
+        $("dash").addEventListener("change", () => {
+          overlay.templateLayers[active].style.lineStyle = $("dash").value;
+          applyAndPatch();
+        });
+        $("visible").addEventListener("click", async () => {
+          overlay.visible = !overlay.visible;
+          setToggle($("visible"), overlay.visible);
+          await applyAndPatch();
+          await invoke("set_overlay_visible", { visible: overlay.visible });
+        });
+        $("clickThrough").addEventListener("click", async () => {
+          overlay.clickThrough = !overlay.clickThrough;
+          overlay.mode = overlay.clickThrough ? "view" : "edit";
+          ensureDesignerState(overlay);
+          overlay.toolState.previousClickThrough = null;
+          overlay.toolState.activeTool = null;
+          setToggle($("clickThrough"), overlay.clickThrough);
+          renderInteractionMode();
+          await applyAndPatch();
+          await invoke("set_overlay_click_through", { enabled: overlay.clickThrough });
+        });
+
+        const tauri = window.__TAURI__;
+        if (tauri && tauri.event && typeof tauri.event.listen === "function") {
+          tauri.event.listen("control:refresh", async () => {
+            try {
+              syncOverlayFromState(await (await fetch("/state")).json());
+            } catch (e) {
+              setStatus("状態更新エラー: " + e);
+            }
+          });
+        }
+      }
+
+      async function init() {
+        $("customTemplateJson").value = defaultCustomTemplateJson();
+        await refreshTemplates();
+        state = await (await fetch("/state")).json();
+        active = 0;
+        syncOverlayFromState(state);
+        await refreshPresets();
+        await refreshMonitors();
+        wireEvents();
+        setStatus(tr("ready"));
+      }
+
+      init().catch((e) => setStatus("初期化エラー: " + e));
+    </script>
+  </body>
+</html>

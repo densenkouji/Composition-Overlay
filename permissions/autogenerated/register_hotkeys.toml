@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-register-hotkeys"
+description = "Enables the register_hotkeys command without any pre-configured scope."
+commands.allow = ["register_hotkeys"]
+
+[[permission]]
+identifier = "deny-register-hotkeys"
+description = "Denies the register_hotkeys command without any pre-configured scope."
+commands.deny = ["register_hotkeys"]

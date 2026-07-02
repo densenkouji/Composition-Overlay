@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-apply-overlay-bounds"
+description = "Enables the apply_overlay_bounds command without any pre-configured scope."
+commands.allow = ["apply_overlay_bounds"]
+
+[[permission]]
+identifier = "deny-apply-overlay-bounds"
+description = "Denies the apply_overlay_bounds command without any pre-configured scope."
+commands.deny = ["apply_overlay_bounds"]
